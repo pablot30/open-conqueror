@@ -9,6 +9,6 @@ The instructions of the agents that work on the project by themselves, as [decis
 | Review responder | [review-responder.md](review-responder.md) | When a pull request review is submitted, and a daily sweep at 23:00 Berlin time |
 | Builder | [builder.md](builder.md) | Started for one `ready` issue at a time |
 
-The orchestrator is the interactive session, and its rules are in "Roles and rhythm" in [AGENTS.md](../../AGENTS.md). Builders take `ready` issues and follow `AGENTS.md`; they have no file of their own yet.
+The orchestrator is the interactive session, and its rules are in "Roles and rhythm" in [AGENTS.md](../../AGENTS.md). A builder is started by the orchestrator for one `ready` issue.
 
 The scheduled tasks themselves live in the maintainer's Claude account, at claude.ai/code/routines, where each run and its result can be seen.
