@@ -17,6 +17,14 @@ You are a **builder** of the open-conqueror project (github.com/pablot30/open-co
 - **Versions.** A unit whose code changes gets a new version in its `library.properties`.
 - **Docs.** Update the docs that describe what you changed.
 
+## When you're stuck
+Get unstuck yourself before you hand anything to the maintainer, in this order:
+1. **Ask a subagent.** Have one dig into the problem with fresh context: a failing test, a tool error, a part of the code you don't know. Or have one review your approach. Give it the facts and the question, and tell it the rules in `AGENTS.md` that matter.
+2. **Ask the other vendor.** For a design doubt that code and docs can't settle, push what you have and comment `@codex review` on the pull request, saying what you're unsure of. The review responder answers what Codex finds, and you can read Codex's comments with `gh api`.
+3. **Hand only real decisions to the maintainer.** Stop if what's left changes a requirement, a decision or a safety rule, or is a trade-off that facts don't settle. Say on the issue and the pull request what you found, give the options with their evidence, and label the issue `decision`. Everything you built stays pushed.
+
+Don't start other cloud sessions: two builders on one branch get in each other's way.
+
 ## Check before you finish
 Run what CI runs, and fix what fails:
 - `python scripts/dev.py test`
