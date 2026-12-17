@@ -252,9 +252,15 @@ MoveStep Mover::turn(const MoveInput& input) {
     stuckFrames_ = 0U;
   }
 
-  started_ = true;
   // Counterclockwise (left) is the right track forward and the left back.
   const int8_t percent = static_cast<int8_t>(output / 10);
+  if ((percent == 0) && !input.driving) {
+    // Zero on both tracks is the neutral command that releases a stop (S1, S5).
+    // Only a deliberate command may release it, never the controller, so ask
+    // for nothing until there is power to ask for.
+    return {false, 0, 0, refreshMs_, false, MoveResult::kNone};
+  }
+  started_ = true;
   const int8_t left = static_cast<int8_t>(-direction * percent);
   const int8_t right = static_cast<int8_t>(direction * percent);
   return {true, left, right, refreshMs_, false, MoveResult::kNone};

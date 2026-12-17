@@ -1,5 +1,6 @@
 #include "check.h"
 #include "motion.h"
+#include "safety.h"
 
 using oc::HeadingHold;
 using oc::HoldInput;
@@ -447,6 +448,69 @@ void refusedWhenTheSupervisorDoesNotDrive() {  // S1, S5: no neutral command aft
   CHECK(mover.update(refused).result == MoveResult::kStopped);  // and was refused
 }
 
+// The mover and the real supervisor, frame by frame, as the firmware will run
+// them. Returns true if the motors ever got power.
+bool runWithSupervisor(Mover& mover, oc::SafetySupervisor& supervisor, TurnSim& sim, const MoveRequest& request,
+                       uint32_t& nowMs, MoveResult& result) {
+  bool powered = false;
+  mover.request(request, nowMs);
+  for (int frame = 0; frame < 300; ++frame) {
+    nowMs += 10U;
+    mover.request(request, nowMs);  // the computer resends it, as S3 wants
+    MoveInput input = sense(sim, nowMs);
+    input.driving = (supervisor.state() == oc::DriveState::kDriving);
+    const MoveStep step = mover.update(input);
+    if (step.drive) {
+      supervisor.drive(step.left, step.right, step.commandMs);
+    }
+    if (step.stop) {
+      supervisor.stop();
+    }
+    const oc::MotorOutput out = supervisor.update(nowMs, 255U, true);
+    powered = powered || (out.left != 0) || (out.right != 0);
+    sim.step(supervisor.commandedLeft(), supervisor.commandedRight());
+    if (step.result != MoveResult::kNone) {
+      result = step.result;
+      break;
+    }
+  }
+  return powered;
+}
+
+void aTurnCannotReleaseAHeldStop() {  // S1, S5: the controller's zero is not a neutral command
+  // Still spinning the way the turn asks, so the controller first wants zero power.
+  oc::SafetySupervisor supervisor;
+  supervisor.drive(0, 0, 0U);
+  supervisor.stop();  // a held stop, and no neutral command since
+  TurnSim sim = kTable;
+  sim.rateDps = 220.0;
+  Mover mover;
+  uint32_t nowMs = 0U;
+  MoveResult result = MoveResult::kNone;
+  CHECK(!runWithSupervisor(mover, supervisor, sim, turnBy(1U, 90), nowMs, result));
+  CHECK(supervisor.state() == oc::DriveState::kStopped);
+  CHECK(result == MoveResult::kStopped);
+
+  oc::SafetySupervisor standby;  // the same from power-on (S5)
+  sim = kTable;
+  sim.rateDps = 220.0;
+  Mover fresh;
+  result = MoveResult::kNone;
+  CHECK(!runWithSupervisor(fresh, standby, sim, turnBy(1U, 90), nowMs, result));
+  CHECK(standby.state() == oc::DriveState::kStandby);
+}
+
+void aTurnAfterANeutralCommandRuns() {  // F19, S1: the control for the test above
+  oc::SafetySupervisor supervisor;
+  uint32_t nowMs = 0U;
+  supervisor.drive(0, 0, nowMs);  // the deliberate neutral command
+  TurnSim sim = kTable;
+  Mover mover;
+  MoveResult result = MoveResult::kNone;
+  CHECK(runWithSupervisor(mover, supervisor, sim, turnBy(1U, 90), nowMs, result));
+  CHECK(result == MoveResult::kDone);
+}
+
 void movesOutsideTheLimitsAreIgnored() {  // F19
   CHECK(oc::moveRequestValid(turnBy(1U, 720, 180)));
   CHECK(oc::moveRequestValid({1U, MoveKind::kStraight, 100, -100}));
@@ -491,5 +555,7 @@ void runUnitTests() {
   aFinishedMoveIsNotStartedAgainByALateResend();
   aStopOrAnotherCommandEndsTheMove();
   refusedWhenTheSupervisorDoesNotDrive();
+  aTurnCannotReleaseAHeldStop();
+  aTurnAfterANeutralCommandRuns();
   movesOutsideTheLimitsAreIgnored();
 }
