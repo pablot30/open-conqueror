@@ -173,3 +173,11 @@ This isn't a blueprint we designed in advance. It grows from what the project ac
 **What:** tick the issue's boxes as the work lands, and put the robot results on the issue, with a link to the logs. Keep the raw logs until the increment's test report copies them in.
 
 **Why:** increment 2's IR remote, ultrasonic and heading hold were built, and partly measured on the robot, but the results sat in pull request comments and an ignored `build/` folder, and the issue's boxes stayed empty. Two days later the plan for "next steps" proposed building them again. The maintainer remembered; the records didn't.
+
+## 22. Give the project a steward, not just its changes
+
+**When:** once the processes that guard each change are in place, and the work runs without anyone watching the whole.
+
+**What:** separate the roles: a person who decides, an orchestrator for each working session, builders for whole features, a reviewer from another vendor, and two weekly agents. One searches for what's new, and the other checks the project against its vision and reports. Hard trade-offs go to the person as issues with verified evidence. See [decision 0015](decisions/0015-roles-and-rhythm.md).
+
+**Why:** after a month away, the maintainer couldn't tell whether the work still served the goal. Every pull request had passed CI and review, yet the weekly docs check had silently stopped, a feature was split so that untested code headed for `main`, and a test result disagreed with its report. Rules that guard each change don't add up to watching the whole.

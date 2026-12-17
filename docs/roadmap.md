@@ -50,5 +50,5 @@ These have no committed order. We'll choose based on what the earlier stages tea
 
 - GitHub Issues hold the backlog, with one milestone per stage.
 - Work happens on short branches with pull requests. The other vendor's model reviews each one, the author answers every comment, and the maintainer reads the review summary and open points before merging ([decision 0013](decisions/0013-review-by-the-other-vendor.md)). Dependabot's pull requests are the exception: the agent merges them when Codex's review is clean and CI passes.
-- The AI agent writes code and docs and tests what it can on a computer. The maintainer handles the physical steps and signs off on the robot.
+- Agents write code and docs and test what they can on a computer, in the roles of [decision 0015](decisions/0015-roles-and-rhythm.md): an orchestrator in each session, builders for `ready` issues, a researcher on Saturdays and a steward on Sundays. The maintainer makes the hard decisions, handles the physical steps and signs off on the robot.
 - Decisions go in [decisions](decisions/README.md), and lessons go in the [notebook](notebook/README.md).

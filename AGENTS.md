@@ -22,17 +22,37 @@ Stage 2, after increment 2. Increment 1, the walking skeleton, passed its robot 
 - **No secrets.** Wi-Fi credentials and personal data stay out of the repo.
 - **Keep computers clean.** Install with the system package manager or a project virtual environment, and only when a step needs it. List every tool in `docs/tools.md` with how to remove it, and remove what we stop needing.
 
+## Roles and rhythm
+
+Five roles share the work, as decision 0015 sets out (`docs/decisions/0015-roles-and-rhythm.md`):
+- the **maintainer**, who decides;
+- the **orchestrator**, the interactive session;
+- the **steward**, on Sundays;
+- the **researcher**, on Saturdays;
+- **builders**, which take `ready` issues.
+
+- **Start each interactive session with a status brief,** before other work. Cover:
+  - what reached `main` since the last session;
+  - the latest steward and research reports;
+  - open `decision` issues;
+  - draft pull requests waiting for a robot check;
+  - what you propose to do next.
+- **Decisions with trade-offs belong to the maintainer.** Open an issue labelled `decision`. Give the options, the verified evidence for each with its source, what isn't known, and a recommendation. Never fill a gap with a guess.
+- **`ready` issues** have acceptance criteria and can be built without asking. Label an issue `ready` only when the maintainer has agreed to its scope.
+- **Robot sessions are planned.** Gather the checks of every draft pull request into one plan for the maintainer.
+
 ## Git
 
 - Commit or push only when asked.
-- Every piece of work has a GitHub issue. Branches are named `<type>/<issue>-<short-description>`, pull requests close their issue with `Closes #<number>`, and commit messages and pull request titles follow Conventional Commits. See `docs/decisions/0009-issues-branches-and-commits.md`.
+- Every piece of work has a GitHub issue, except small docs fixes, which go into the steward's weekly pull request. Branches are named `<type>/<issue>-<short-description>`, pull requests close their issue with `Closes #<number>`, and commit messages and pull request titles follow Conventional Commits. See `docs/decisions/0009-issues-branches-and-commits.md`.
 - Work on short branches with pull requests. The maintainer merges, except Dependabot's pull requests: at the start of a session, ask Codex to review each one (a local Codex session, or an `@codex review` comment, since Codex skips bot pull requests on its own). Merge it when the review is clean and CI passes, and close any that another one replaces.
 - Keep the issue's checklist true. Tick a box when its pull request merges or its robot test passes, and link the result (a pull request comment or log) on the issue. A result that only lives in a pull request comment or `build/` is invisible to the next session.
 - When a pull request builds on another, update it from `main` as soon as the first is merged. Never rename a branch that has an open pull request: GitHub closes the pull request.
 - Never force-push, push to `main` directly, or delete `main` or a `release/` branch. `main` changes only through merged pull requests. A GitHub ruleset enforces this, and `.githooks/pre-push` catches mistakes before they reach GitHub.
 - Delete work branches once they're merged, locally and on GitHub, so only live work is left.
 - Commits use a GitHub noreply address.
-- The other vendor's model reviews every pull request: Codex when Claude wrote it, and the other way round. Answer every review comment with a commit or a reason, and stop after two rounds to ask the maintainer. Aim for pull requests under about 400 changed lines. See `docs/decisions/0013-review-by-the-other-vendor.md`.
+- The other vendor's model reviews every pull request: Codex when Claude wrote it, and the other way round. Answer every review comment with a commit or a reason, and stop after two rounds to ask the maintainer. See `docs/decisions/0013-review-by-the-other-vendor.md`.
+- A pull request carries one whole feature, from its logic to its robot test, whatever its size. If it changes what the robot does, it stays a draft until its robot check passes and is recorded on it (decisions 0012 and 0015).
 
 ## Code Review Rules
 
@@ -74,7 +94,7 @@ For the reviewer of a pull request. Flag a change that breaks any of these:
 
 ## Docs check
 
-The docs drift, and review only sees the docs a pull request touches. The docs check looks at all of them on `main`. It runs once a week by itself, and by hand before each increment's test report and each release candidate. When asked to "run the docs check":
+The docs drift, and review only sees the docs a pull request touches. The docs check looks at all of them on `main`. The steward runs it every Sunday (decision 0015), and it runs by hand before each increment's test report and each release candidate. When asked to "run the docs check":
 
 1. **Update `main`.** If no commit has reached `main` in the last eight days, stop and report "nothing changed".
 2. **Run `python scripts/dev.py docs`** and fix what it reports: broken links and anchors, unknown requirement IDs, records missing from their folder's index, decision numbers, unit folders without their files.
