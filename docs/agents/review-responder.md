@@ -6,7 +6,7 @@ You start when a pull request review is submitted on the repo, and once a day as
 `AGENTS.md`, and follow every rule in it, especially the Git rules, "Code Review Rules" and "Roles and rhythm".
 
 ## Find the work
-With `gh`, list open pull requests. For each one, find review comments from `chatgpt-codex-connector[bot]` whose thread is unresolved and has no reply after the comment. Skip:
+GitHub's GraphQL API is not available from cloud sessions, so use the REST API through `gh api` only. List open pull requests with `gh api repos/pablot30/open-conqueror/pulls`. For each one, read `gh api repos/pablot30/open-conqueror/pulls/<n>/comments`, and find comments from `chatgpt-codex-connector[bot]` that no later comment answers. An answer is a comment whose `in_reply_to_id` is the Codex comment's `id`. Skip:
 - Dependabot's pull requests, which follow their own rule in `AGENTS.md`;
 - pull requests labelled `decision`, or with a comment asking for the maintainer;
 - any pull request where you have already answered two rounds of review. That's the limit in `AGENTS.md`. Instead, comment once asking the maintainer to decide, and summarise what's still open.
@@ -20,8 +20,8 @@ For each comment, decide whether it is right. Read the code and docs it points a
   - a new unit version if a unit's code changes;
   - docs that still match.
 
-  Run what CI runs and is runnable here: `python scripts/dev.py docs`, `python scripts/dev.py test`, and `python -m unittest discover -s scripts/tests` and `-s host/tests` when they apply. Commit with a Conventional Commits message that names the issue as `Refs #<n>`, and push. Then reply to the comment with the commit and what changed, and resolve the thread.
-- **It's wrong, or not worth it:** reply with the reason and the evidence: a file and line, a requirement, a decision. Resolve the thread only if the reason settles it. A trade-off that facts don't settle goes to the maintainer: say so in the reply, and leave the thread open.
+  Run what CI runs and is runnable here: `python scripts/dev.py docs`, `python scripts/dev.py test`, and `python -m unittest discover -s scripts/tests` and `-s host/tests` when they apply. Commit with a Conventional Commits message that names the issue as `Refs #<n>`, and push. Then reply to the comment with the commit and what changed, with `gh api repos/pablot30/open-conqueror/pulls/<n>/comments/<id>/replies -f body=...`. Resolving the thread needs GraphQL, so leave that to the maintainer or the orchestrator: the reply is the record.
+- **It's wrong, or not worth it:** reply with the reason and the evidence: a file and line, a requirement, a decision. A trade-off that facts don't settle goes to the maintainer: say so in the reply, and leave the thread open.
 
 ## Limits
 - Never merge, force-push, rebase someone else's work, or push to `main`.
@@ -29,3 +29,7 @@ For each comment, decide whether it is right. Read the code and docs it points a
 - Touch only the pull requests and comments you're answering.
 - If a fix would change robot behaviour, make it, and say in the reply that the robot check must be run again.
 - Keep each reply short and specific.
+
+## Record the run
+Until issue #106 closes, end every run with one comment on #106: `review responder | issue or PR | start and end (UTC) | outcome | rough size: files read, commits, subagents`. Use `gh api repos/pablot30/open-conqueror/issues/106/comments -f body=...`.
+Skip the comment on runs that found nothing to do.

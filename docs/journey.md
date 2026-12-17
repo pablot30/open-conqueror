@@ -67,6 +67,30 @@ The same evening, the 10 ms frame, diagnostics, the gyro, the camera servos and 
 
 **Story:** the link that worked in the morning failed in the afternoon, with the same firmware.
 
+## 2026-11-18: The robot's own Wi-Fi, and Dependabot
+
+- **No dongle needed:** `conq` talks to the robot directly over the robot's own Wi-Fi network, so floor tests can leave the cable behind. Setup steps say how to keep the computer protected on that open network.
+- **Dependabot** starts checking Python packages and GitHub Actions every week, and its first four pull requests arrive the same day.
+- **Carpet:** the remote turns the robot smoothly on a table, but on carpet the tracks can't turn it, and nothing notices (#70). That observation becomes the idea of moves that the gyro confirms.
+
+## 2026-11-20: Increment 2 passes
+
+Heading hold drives 2.14 m with 3.5 cm of drift, and every increment 2 robot test passes on one firmware commit ([report](test-reports/2026-11-20-increment-2/README.md)). The ultrasonic misses its 1 cm limit at three distances. The maintainer passes it by judgement, since the tape is the weak part. **Story:** 19 commits in a day, and the first report run partly over Wi-Fi.
+
+## 2026-12-17: Back after four weeks, and the project gets a steward
+
+- **Our own modes:** the stock robot becomes a starting point, not the target ([0014](decisions/0014-our-own-modes.md)). Moves confirmed by the gyro (F19), a self-check (F20) and a scan by turning (F21) come first in increment 3.
+- **A pause to rethink:** the first F19 pull request held only logic, with a new version number, and nothing on the robot. The maintainer stops and asks how we work. The answer is a set of roles ([0015](decisions/0015-roles-and-rhythm.md)):
+  - a researcher on Saturdays and a steward on Sundays;
+  - a review responder that answers Codex as soon as it reviews;
+  - builders that take `ready` issues in the cloud.
+
+  Each one's instructions live in [`docs/agents/`](agents/README.md). Feature pull requests stay drafts until the robot test passes, and hard trade-offs stay with the maintainer.
+- **T3 relaxed** to 2 cm or 2%, and the old result reassessed in the trace rather than rewritten.
+- **The first builder** starts on F19 the same evening, unattended.
+
+**Story:** the maintainer asked for less process and got more agents. The agents carry the process, and the maintainer keeps the decisions.
+
 ## Ideas for content
 
 - How an AI agent and an engineer split the work on real hardware: who touches the robot, and who writes and checks.

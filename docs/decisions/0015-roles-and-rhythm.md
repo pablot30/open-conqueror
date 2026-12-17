@@ -23,7 +23,7 @@ The project is also how the maintainer learns to work professionally with AI, so
 | **Orchestrator** | The interactive Claude session | Opens each session with a status brief, plans, hands out work, prepares robot test sessions | Each session |
 | **Steward** | A cloud scheduled task | Checks the project against its vision and rules, measures how the work flows, runs the docs check, updates the status, opens issues | Sundays, 07:00 Berlin time |
 | **Researcher** | A cloud scheduled task | Searches papers, community posts, similar projects and new tools, and reports what could change the project | Saturdays, 22:00 Berlin time |
-| **Builders** | Cloud sessions, one per issue | Build one whole feature from a `ready` issue and open a draft pull request | On demand, one or two at a time to start |
+| **Builders** | Cloud sessions, one per issue | Build one whole feature from a `ready` issue and open a draft pull request | Started when an issue is labelled `ready`, plus a nightly sweep; at most three at once |
 
 Codex stays the reviewer of every pull request ([0013](0013-review-by-the-other-vendor.md)). A **review responder**, a cloud task that starts when a review is submitted and sweeps once a day, fixes or answers each Codex comment within the two-round limit, so reviews don't sit unanswered. The steward's report lists each review's result, so the maintainer sees them.
 
@@ -33,7 +33,7 @@ Agents decide what has a traceable answer. A choice between trade-offs that fact
 
 ### Labels
 
-- `ready`: agreed, with acceptance criteria. A builder may take it without asking.
+- `ready`: agreed, with acceptance criteria. Adding the label starts a builder. The steward proposes candidates and prepares their context, and the orchestrator adds the label with the maintainer.
 - `decision`: waits for the maintainer.
 - `research`: a proposal from the researcher, to keep, study further or drop.
 
