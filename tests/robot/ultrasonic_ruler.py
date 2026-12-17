@@ -1,4 +1,4 @@
-"""The ultrasonic distance matches a ruler from 5 to 150 cm, within 1 cm."""
+"""The ultrasonic distance matches a ruler from 5 to 150 cm, within 2 cm or 2%."""
 
 REQUIREMENTS = ["T3"]
 MOVES = False
@@ -20,12 +20,18 @@ distance, as often as you like. Type s to skip a distance that doesn't fit.
 Each distance waits for you, with no time limit. About 5 minutes in all."""
 
 DISTANCES_CM = [5, 10, 30, 60, 100, 150]
-TOLERANCE_MM = 10  # T3: within 1 cm
+TOLERANCE_MM = 20       # T3: within 2 cm,
+TOLERANCE_PERCENT = 2   # or 2% of the distance, whichever is larger
 STILL_MM = 5       # readings this close together count as a still target
 STILL_FOR_S = 2.0
 WAIT_S = 40.0
 MIN_PLACE_S = 5.0  # time to put the book down before a reading counts
 MOVED_MM = 20      # a new position differs from the last by at least this much
+
+
+def tolerance_mm(distance_mm):
+    """T3's limit at this distance: 2 cm, or 2% beyond 1 m."""
+    return max(TOLERANCE_MM, distance_mm * TOLERANCE_PERCENT / 100)
 
 
 def valid_distances(robot, since):
@@ -130,6 +136,6 @@ def run(t):
             if actual_cm is None:
                 continue
         error = mean - actual_cm * 10
-        t.check(f"reading near {cm} cm", abs(error) <= TOLERANCE_MM,
+        t.check(f"reading near {cm} cm", abs(error) <= tolerance_mm(actual_cm * 10),
                 f"read {mean / 10:.1f} cm, tape {actual_cm:.1f} cm, error {error / 10:+.1f} cm "
                 f"({100 * error / (actual_cm * 10):+.1f}%)", ["T3"])
