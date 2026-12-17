@@ -144,6 +144,43 @@ def cmd_drive(args: argparse.Namespace) -> int:
     return output(args, data, text)
 
 
+def move_output(args: argparse.Namespace, robot: Robot, command: dict[str, Any],
+                result: protocol.MoveResult | None, what: str) -> int:
+    """Readable or JSON output for a move. Only "done" is a success."""
+    data = {"ok": result is not None and result.done, "command": command,
+            "result": result.to_dict() if result else None, "link": robot.link_summary()}
+    if result is None:
+        data["error"] = "no result from the robot in time, so conq sent a stop"
+        text = f"{what}: no result from the robot in time. Stop sent."
+    else:
+        text = f"{what}: {result.describe()}."
+    return output(args, data, text + link_note(robot))
+
+
+def cmd_turn(args: argparse.Namespace) -> int:
+    protocol.turn_message(1, args.degrees, args.rate)  # a bad angle or rate fails before connecting
+    robot = connect(args)
+    try:
+        result = robot.turn(args.degrees, args.rate)
+    finally:
+        robot.close()
+    side = "left" if args.degrees > 0 else "right"
+    return move_output(args, robot, {"move": "turn", "degrees": args.degrees, "rate_dps": args.rate}, result,
+                       f"Turn {abs(args.degrees)} deg {side} at up to {args.rate} deg/s")
+
+
+def cmd_straight(args: argparse.Namespace) -> int:
+    protocol.straight_message(1, args.percent, args.seconds)
+    robot = connect(args)
+    try:
+        result = robot.straight(args.percent, args.seconds)
+    finally:
+        robot.close()
+    way = "forward" if args.percent > 0 else "backward"
+    return move_output(args, robot, {"move": "straight", "percent": args.percent, "seconds": args.seconds}, result,
+                       f"Straight {way} at {abs(args.percent)}% for {args.seconds:g} s")
+
+
 def camera_wait(pan: int, tilt: int, speed: int | None) -> float:
     """Seconds to stay connected: a move from the centre at this speed, plus the settle time."""
     if speed == 0:
@@ -299,6 +336,17 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("speed", type=int, help="1 to 100 percent")
     p.add_argument("seconds", type=float, help="how long to drive")
     p.set_defaults(func=cmd_drive)
+    p = sub.add_parser("turn", parents=[common],
+                       help="turn on the spot by an angle with the gyro; positive is left (counterclockwise)")
+    p.add_argument("degrees", type=int, help="-720 to 720, not 0")
+    p.add_argument("--rate", type=int, default=90, metavar="DPS",
+                   help="the fastest turn rate, 10 to 180 degrees a second (default 90)")
+    p.set_defaults(func=cmd_turn)
+    p = sub.add_parser("straight", parents=[common],
+                       help="drive straight for a time, held straight by the gyro")
+    p.add_argument("percent", type=int, help="-100 to 100, not 0; negative is backward")
+    p.add_argument("seconds", type=float, help="0.1 to 10")
+    p.set_defaults(func=cmd_straight)
     p = sub.add_parser("ir", parents=[common], help="the IR remote: record its key codes, or listen")
     p.add_argument("action", choices=["record", "listen"])
     p.add_argument("--keys", nargs="*", help="keys to record (default: up down left right ok 1 to 6)")

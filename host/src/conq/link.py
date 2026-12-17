@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import os
+import random
 import threading
 import time
 from dataclasses import dataclass
@@ -19,13 +20,15 @@ from pathlib import Path
 from typing import IO, Any, Callable
 
 from . import network, protocol
-from .protocol import Health, IrCode, LinkStatus, Sensors, Telemetry
+from .protocol import Health, IrCode, LinkStatus, MoveResult, Sensors, Telemetry
 
 BOOT_SECONDS = 2.0  # opening the robot's USB port restarts the UNO through the USB chip's DTR line
 DONGLE_READY_S = 30.0  # the dongle may still be finding and joining the robot's network
 NETWORK_READY_S = 5.0  # already connected: telemetry comes within a second
 DONGLE_USB_IDS = {(0x2341, 0x1002)}  # Arduino UNO R4 WiFi
 RESEND_PERIOD_S = 0.1  # well inside the firmware's 300 ms link timeout
+TURN_TIMEOUT_S = 12.0  # the firmware gives up on a turn after 10 s
+STRAIGHT_EXTRA_S = 2.0  # a straight drive's own time, plus this
 
 
 class PortError(Exception):
@@ -102,6 +105,11 @@ class Robot:
                 raise PortError(f"Couldn't open {port}: {error}") from error
         self._log: IO[str] | None = log_path.open("w", encoding="utf-8") if log_path else None
         self.on_message: Callable[[Message], None] | None = None
+        # Each move gets a new id: the firmware ignores the id of the move that
+        # just ended, so a late resend can't start it again. The neutral that
+        # comes before each move makes the firmware forget that id, so any
+        # starting id works, even when the robot didn't restart (over Wi-Fi).
+        self._move_id = random.randint(1, 255)
         self._running = True
         self._reader = threading.Thread(target=self._read_loop, daemon=True)
         self._reader.start()
@@ -216,6 +224,14 @@ class Robot:
                 result.append((message.t, parsed))
         return result
 
+    def move_results(self, since: float = 0.0) -> list[tuple[float, MoveResult]]:
+        result = []
+        for message in self.received(since, "R"):
+            parsed = protocol.parse_move_result(protocol.parse_message(message.body)[1])
+            if parsed is not None:
+                result.append((message.t, parsed))
+        return result
+
     def latest(self) -> Telemetry | None:
         samples = self.telemetry()
         return samples[-1][1] if samples else None
@@ -284,6 +300,40 @@ class Robot:
         while time.monotonic() < end:
             self.send(message)
             time.sleep(RESEND_PERIOD_S)
+
+    def next_move_id(self) -> int:
+        self._move_id = self._move_id % 255 + 1
+        return self._move_id
+
+    def move(self, build: Callable[[int], bytes], timeout: float) -> MoveResult | None:
+        """Runs one move (F19): a neutral first, since a move needs one after any
+        stop, then the move message every 100 ms until its result arrives (S3).
+        build(id) makes the message. Without a result in time, sends a stop and
+        returns None."""
+        move_id = self.next_move_id()
+        message = build(move_id)
+        since = self.now()
+
+        def finished() -> MoveResult | None:
+            return next((r for _, r in self.move_results(since) if r.move_id == move_id), None)
+
+        self.send(protocol.NEUTRAL)
+        end = time.monotonic() + timeout
+        while time.monotonic() < end:
+            self.send(message)
+            result = self.wait_for(finished, RESEND_PERIOD_S, poll=0.01)
+            if result is not None:
+                return result
+        self.send(protocol.STOP)
+        return finished()
+
+    def turn(self, degrees: int, rate_dps: int) -> MoveResult | None:
+        protocol.turn_message(1, degrees, rate_dps)  # checks the limits before anything is sent
+        return self.move(lambda i: protocol.turn_message(i, degrees, rate_dps), TURN_TIMEOUT_S)
+
+    def straight(self, percent: int, seconds: float) -> MoveResult | None:
+        protocol.straight_message(1, percent, seconds)
+        return self.move(lambda i: protocol.straight_message(i, percent, seconds), seconds + STRAIGHT_EXTRA_S)
 
     def drive_for(self, left: int, right: int, seconds: float, stop: bool = True) -> None:
         """Drives for this long, as a deliberate new command: neutral first, then
