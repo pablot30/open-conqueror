@@ -106,8 +106,9 @@ class Robot:
         self._log: IO[str] | None = log_path.open("w", encoding="utf-8") if log_path else None
         self.on_message: Callable[[Message], None] | None = None
         # Each move gets a new id: the firmware ignores the id of the move that
-        # just ended, so a late resend can't start it again. Random at first,
-        # since over Wi-Fi the robot doesn't restart when conq connects.
+        # just ended, so a late resend can't start it again. The neutral that
+        # comes before each move makes the firmware forget that id, so any
+        # starting id works, even when the robot didn't restart (over Wi-Fi).
         self._move_id = random.randint(1, 255)
         self._running = True
         self._reader = threading.Thread(target=self._read_loop, daemon=True)

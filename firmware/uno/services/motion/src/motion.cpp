@@ -161,6 +161,8 @@ void Mover::request(const MoveRequest& request, uint32_t nowMs) {
 void Mover::cancel() {
   if (active_) {
     cancelled_ = true;
+  } else {
+    request_.id = 0U;  // the finished move's id may start a new move now
   }
 }
 

@@ -420,6 +420,23 @@ void aFinishedMoveIsNotStartedAgainByALateResend() {  // S1: only a new command 
   CHECK(mover.active());
 }
 
+void aCommandAfterAMoveLetsItsIdStartANewMove() {  // F19: a computer that reconnects may pick the same id
+  Mover mover;
+  TurnSim sim = kTable;
+  uint32_t nowMs = 0U;
+  CHECK(runMove(mover, sim, turnBy(9U, 45), nowMs).result == MoveResult::kDone);
+  mover.cancel();  // the neutral command that comes before every move
+  mover.request(turnBy(9U, 45), nowMs + 10U);
+  CHECK(mover.active());
+  // A command while a move runs still ends it, and keeps its id: a late
+  // resend of a move that a command replaced doesn't start it again.
+  mover.update(sense(kTable, nowMs + 20U));
+  mover.cancel();
+  CHECK(mover.update(sense(kTable, nowMs + 30U)).result == MoveResult::kStopped);
+  mover.request(turnBy(9U, 45), nowMs + 40U);
+  CHECK(!mover.active());
+}
+
 void aStopOrAnotherCommandEndsTheMove() {  // S1
   Mover mover;
   mover.request(turnBy(1U, 90), 0U);
@@ -553,6 +570,7 @@ void runUnitTests() {
   driveStraightForItsTime();
   theLinkTimeoutRunsFromTheLastResend();
   aFinishedMoveIsNotStartedAgainByALateResend();
+  aCommandAfterAMoveLetsItsIdStartANewMove();
   aStopOrAnotherCommandEndsTheMove();
   refusedWhenTheSupervisorDoesNotDrive();
   aTurnCannotReleaseAHeldStop();

@@ -160,9 +160,11 @@ class Mover {
   // A request with a new id starts a move, replacing any running one. The
   // same id as the running move refreshes it, so the link timeout (S3) runs
   // from the last refresh. The same id as a finished move is ignored, so a
-  // late resend can't start it again.
+  // late resend can't start it again, until another command comes.
   void request(const MoveRequest& request, uint32_t nowMs);
-  // Another command took over: the move ends as kStopped, without a stop.
+  // Another command took over: a running move ends as kStopped, without a
+  // stop. With no move running, the finished move's id is forgotten, so a
+  // computer that reconnects can't pick an id that the robot ignores.
   void cancel();
   // Call once per frame, after the gyro and before the supervisor.
   MoveStep update(const MoveInput& input);
