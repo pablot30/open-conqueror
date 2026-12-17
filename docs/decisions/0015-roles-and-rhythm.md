@@ -54,5 +54,5 @@ Agents decide what has a traceable answer. A choice between trade-offs that fact
 
 - The weekly docs check becomes part of the steward, and its old scheduled task stays off.
 - Resources are watched: the steward's report counts sessions and pull requests, and how much of the plan's limit was used. After two or three weeks the maintainer decides whether to change plan.
-- Scheduled tasks read this record and `AGENTS.md`, so changing how they work starts with a pull request here.
+- Each scheduled agent's instructions live in [`docs/agents/`](../agents/README.md), and its scheduled task only points there. Changing how an agent works is a pull request, reviewed like code.
 - The researcher and the steward cost the most. If their reports aren't read or acted on, we cut their scope before anything else.
