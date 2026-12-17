@@ -24,7 +24,7 @@ Stage 2, after increment 2. Increment 1, the walking skeleton, passed its robot 
 
 ## Roles and rhythm
 
-Five roles share the work, as decision 0015 sets out (`docs/decisions/0015-roles-and-rhythm.md`). The scheduled agents' instructions are in `docs/agents/`.
+These roles share the work, as decision 0015 sets out (`docs/decisions/0015-roles-and-rhythm.md`). The scheduled agents' instructions are in `docs/agents/`.
 - the **maintainer**, who decides;
 - the **orchestrator**, the interactive session;
 - the **steward**, on Sundays;
