@@ -11,7 +11,8 @@ Facts about the stock robot, in our own words. They come from ELEGOO's schematic
 | Camera board | ESP32-S3-WROOM-1 with 8 MB flash and 8 MB PSRAM ([measured](../notebook/2026-11-06-backing-up-the-camera-board.md)), Wi-Fi, USB-C and an OV3660 camera on a DVP connector (sensor reported by the maintainer; a retailer guide lists an OV2640, so units may differ) |
 | Drive | Two yellow TT-style gearmotors with a 1:48 gearbox (ratio from retailer listings), tracks, eight road wheels on sprung rocker arms, skid steering, no encoders |
 | Motion sensing | GY-521 module (MPU6050) |
-| Distance | Ultrasonic sensor on a pan/tilt mount with two SG90 servos |
+| Distance | Ultrasonic sensor, fixed to the front, so it looks sideways only when the robot turns ([seen on our robot](https://github.com/pablot30/open-conqueror/issues/93)) |
+| Camera mount | Pan and tilt with two SG90 servos, carrying the camera ([seen on our robot](https://github.com/pablot30/open-conqueror/issues/93)) |
 | Line sensing | Three-channel ITR20001 module |
 | Other | One WS2812 LED, MODE button, IR receiver and remote, Upload-Cam switch |
 | Battery | Lithium pack with an on/off switch and USB charging. Retailer listings give 7.4 V nominal, a 7.2 to 8.4 V range and about 2 hours of line tracking, which fits the stock firmware's thresholds and suggests 2S Li-ion. Capacity isn't published |
