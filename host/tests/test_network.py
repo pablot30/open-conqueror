@@ -2,6 +2,7 @@
 camera board on this computer: no robot needed."""
 
 import json
+import os
 import socket
 import tempfile
 import threading
@@ -223,7 +224,8 @@ class CommandTests(unittest.TestCase):
     def test_report_holds_no_absolute_paths(self) -> None:
         """#89: report.json can be copied into docs/test-reports/ as it is."""
         test_file = ROOT / "tests" / "robot" / "version_and_standby.py"
-        with tempfile.TemporaryDirectory() as folder, mock.patch("builtins.print"):
+        with tempfile.TemporaryDirectory() as folder, mock.patch("builtins.print"), \
+                mock.patch.dict(os.environ, {"CONQ_ARCHIVE": ""}):  # keep test runs out of a real archive
             code = cli.main(["test", str(test_file), "--port", self.board.port, "--log-dir", folder, "--json"])
             text = (Path(folder) / "report.json").read_text(encoding="utf-8")
             report = json.loads(text)["reports"][0]
