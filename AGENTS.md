@@ -29,7 +29,8 @@ Five roles share the work, as decision 0015 sets out (`docs/decisions/0015-roles
 - the **orchestrator**, the interactive session;
 - the **steward**, on Sundays;
 - the **researcher**, on Saturdays;
-- **builders**, which take `ready` issues.
+- **builders**, which take `ready` issues;
+- a **review responder**, which answers Codex's review comments.
 
 - **Start each interactive session with a status brief,** before other work. Cover:
   - what reached `main` since the last session;

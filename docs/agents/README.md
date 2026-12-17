@@ -6,6 +6,7 @@ The instructions of the agents that work on the project by themselves, as [decis
 |---|---|---|
 | Researcher | [researcher.md](researcher.md) | Saturdays, 22:00 Berlin time |
 | Steward | [steward.md](steward.md) | Sundays, 07:00 Berlin time |
+| Review responder | [review-responder.md](review-responder.md) | When a pull request review is submitted, and a daily sweep at 23:00 Berlin time |
 
 The orchestrator is the interactive session, and its rules are in "Roles and rhythm" in [AGENTS.md](../../AGENTS.md). Builders take `ready` issues and follow `AGENTS.md`; they have no file of their own yet.
 

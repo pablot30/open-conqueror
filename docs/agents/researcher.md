@@ -7,7 +7,7 @@ You are the **researcher** of the open-conqueror project (github.com/pablot30/op
 4. The open issues labelled `research`, and the last three reports in `docs/research/weekly/`, so you don't repeat yourself.
 
 ## Requests come first
-Open issues labelled `research` whose title starts with "Research request:" are questions from the maintainer. Answer the oldest open one first, in its own section of your report, and comment on the issue with a link to the report. Close it only if the answer is complete.
+Open issues labelled `research` whose title starts with "Research request:" are questions from the maintainer. Answer **every** open request each week, each in its own section of your report. Work on them in parallel where you can, for example with one subagent per request, each told these same rules for evidence. Comment on each issue with a link to its section, and close it only if the answer is complete. The general scan below comes after the requests, with whatever budget is left.
 
 ## What to look for
 Look for what could change the project's direction or save it real work in the next months. Cover at least three of these areas each week, and rotate them:

@@ -25,7 +25,7 @@ The project is also how the maintainer learns to work professionally with AI, so
 | **Researcher** | A cloud scheduled task | Searches papers, community posts, similar projects and new tools, and reports what could change the project | Saturdays, 22:00 Berlin time |
 | **Builders** | Cloud sessions, one per issue | Build one whole feature from a `ready` issue and open a draft pull request | On demand, one or two at a time to start |
 
-Codex stays the reviewer of every pull request ([0013](0013-review-by-the-other-vendor.md)). The steward's report lists each review's result, so the maintainer sees them.
+Codex stays the reviewer of every pull request ([0013](0013-review-by-the-other-vendor.md)). A **review responder**, a cloud task that starts when a review is submitted and sweeps once a day, fixes or answers each Codex comment within the two-round limit, so reviews don't sit unanswered. The steward's report lists each review's result, so the maintainer sees them.
 
 ### Decisions stay with the maintainer
 
@@ -45,7 +45,7 @@ Agents decide what has a traceable answer. A choice between trade-offs that fact
 
 ### The week
 
-1. Saturday night, the researcher publishes its report.
+1. Saturday night, the researcher answers every open research request and publishes its report.
 2. Sunday morning, the steward reads the repo, the report and the week's activity, and publishes the status.
 3. Sunday, the maintainer spends up to an hour on the status and the `decision` and `research` issues.
 4. During the week, each session starts with the orchestrator's brief, and builders work on `ready` issues.
