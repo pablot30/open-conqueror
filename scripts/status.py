@@ -28,26 +28,42 @@ def gh_fetch(path: str) -> Any:
     gh = shutil.which("gh")
     if gh is None:
         return None
-    proc = subprocess.run([gh, "api", "--paginate", "--slurp", path], text=True,
-                          capture_output=True, check=False, timeout=30)
+    try:
+        proc = subprocess.run([gh, "api", "--paginate", "--slurp", path], text=True,
+                              capture_output=True, check=False, timeout=30)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
     if proc.returncode != 0:
         return None
-    pages = json.loads(proc.stdout or "[]")
+    try:
+        pages = json.loads(proc.stdout or "[]")
+    except json.JSONDecodeError:
+        return None
     if pages and all(isinstance(page, list) for page in pages):
         return [item for page in pages for item in page]
     return pages
 
 
-def unanswered(comments: list[dict[str, Any]]) -> int:
-    """Codex review comments that no later comment replies to."""
+def safe(text: Any) -> str:
+    """Text from GitHub, with control characters escaped so it can't drive the terminal."""
+    return "".join(ch if ch.isprintable() else ascii(ch)[1:-1] for ch in str(text))
+
+
+def unanswered(comments: list[dict[str, Any]] | None) -> int | None:
+    """Codex review comments that no later comment replies to, or None if unknown."""
+    if comments is None:
+        return None
     answered = {c.get("in_reply_to_id") for c in comments if c.get("in_reply_to_id")}
     return sum(1 for c in comments
                if c.get("user", {}).get("login") == CODEX and not c.get("in_reply_to_id")
                and c.get("id") not in answered)
 
 
-def claimed(comments: list[dict[str, Any]]) -> bool:
-    """A builder has taken the issue: one of its comments starts with "Builder:"."""
+def claimed(comments: list[dict[str, Any]] | None) -> bool | None:
+    """A builder has taken the issue: one of its comments starts with "Builder:".
+    None if the comments couldn't be read."""
+    if comments is None:
+        return None
     return any((c.get("body") or "").startswith("Builder:") for c in comments)
 
 
@@ -71,7 +87,7 @@ def collect(root: Path, fetch: Fetch = gh_fetch, today: date | None = None) -> d
         result["github"] = False
         return result
     for pr in pulls:
-        comments = fetch(f"repos/{REPO}/pulls/{pr['number']}/comments?per_page=100") or []
+        comments = fetch(f"repos/{REPO}/pulls/{pr['number']}/comments?per_page=100")
         result["pull_requests"].append({
             "number": pr["number"], "title": pr["title"], "draft": bool(pr.get("draft")),
             "author": pr.get("user", {}).get("login"), "codex_unanswered": unanswered(comments)})
@@ -83,7 +99,7 @@ def collect(root: Path, fetch: Fetch = gh_fetch, today: date | None = None) -> d
             if label in names:
                 entry = {"number": issue["number"], "title": issue["title"]}
                 if label == "ready":
-                    entry["builder"] = claimed(fetch(f"repos/{REPO}/issues/{issue['number']}/comments?per_page=100") or [])
+                    entry["builder"] = claimed(fetch(f"repos/{REPO}/issues/{issue['number']}/comments?per_page=100"))
                 result["issues"][label].append(entry)
     return result
 
@@ -96,9 +112,11 @@ def as_text(status: dict[str, Any]) -> str:
         lines.append("## Open pull requests")
         for pr in status["pull_requests"] or []:
             notes = ["draft, waits for its robot check" if pr["draft"] else "ready to merge after review"]
-            if pr["codex_unanswered"]:
+            if pr["codex_unanswered"] is None:
+                notes.append("Codex comments unknown: GitHub didn't answer")
+            elif pr["codex_unanswered"]:
                 notes.append(f"{pr['codex_unanswered']} Codex comment(s) unanswered")
-            lines.append(f"- #{pr['number']} {pr['title']} ({'; '.join(notes)})")
+            lines.append(f"- #{pr['number']} {safe(pr['title'])} ({'; '.join(notes)})")
         if not status["pull_requests"]:
             lines.append("- none")
         for label, heading in (("decision", "Decisions waiting for the maintainer"),
@@ -107,8 +125,9 @@ def as_text(status: dict[str, Any]) -> str:
             for issue in status["issues"][label]:
                 extra = ""
                 if label == "ready":
-                    extra = " (a builder is on it)" if issue.get("builder") else " (no builder yet)"
-                lines.append(f"- #{issue['number']} {issue['title']}{extra}")
+                    extra = {True: " (a builder is on it)", False: " (no builder yet)"}.get(
+                        issue.get("builder"), " (builder unknown: GitHub didn't answer)")
+                lines.append(f"- #{issue['number']} {safe(issue['title'])}{extra}")
             if not status["issues"][label]:
                 lines.append("- none")
     report = status["last_robot_report"]

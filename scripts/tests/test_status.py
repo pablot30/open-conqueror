@@ -5,6 +5,7 @@ from __future__ import annotations
 import sys
 import tempfile
 import unittest
+from unittest import mock
 from datetime import date
 from pathlib import Path
 
@@ -75,6 +76,42 @@ class StatusTests(unittest.TestCase):
         self.assertIn("#97 F19 (draft, waits for its robot check; 1 Codex comment(s) unanswered)", text)
         self.assertIn("#23 camera (no builder yet)", text)
         self.assertIn("no test report yet", text)
+
+    def test_titles_cannot_drive_the_terminal(self) -> None:
+        repo = "repos/" + status.REPO
+        github = fake_github({
+            f"{repo}/pulls": [{"number": 1, "title": "evil\x1b[2J\x07pr", "user": {"login": "a"}}],
+            f"{repo}/pulls/1/comments": [],
+            f"{repo}/issues": [{"number": 2, "title": "bad\x1b]0;x\x07\nissue", "labels": [{"name": "ready"}]}],
+            f"{repo}/issues/2/comments": []})
+        text = status.as_text(status.collect(self.repo(()), github, today=date(2026, 12, 17)))
+        self.assertNotIn("\x1b", text)
+        self.assertNotIn("\x07", text)
+        self.assertIn("#1 evil\\x1b[2J\\x07pr", text)
+        self.assertIn("#2 bad\\x1b]0;x\\x07\\nissue", text)
+
+    def test_failed_comment_requests_stay_unknown(self) -> None:
+        repo = "repos/" + status.REPO
+        github = fake_github({
+            f"{repo}/pulls": [{"number": 97, "title": "F19", "draft": True, "user": {"login": "a"}}],
+            f"{repo}/issues": [{"number": 96, "title": "moves", "labels": [{"name": "ready"}]}]})
+        result = status.collect(self.repo(()), github, today=date(2026, 12, 17))
+        self.assertIsNone(result["pull_requests"][0]["codex_unanswered"])
+        self.assertIsNone(result["issues"]["ready"][0]["builder"])
+        text = status.as_text(result)
+        self.assertIn("Codex comments unknown", text)
+        self.assertIn("#96 moves (builder unknown", text)
+        self.assertNotIn("no builder yet", text)
+
+    def test_a_slow_github_counts_as_unreachable(self) -> None:
+        def timeout(*args, **kwargs):
+            raise status.subprocess.TimeoutExpired(cmd="gh", timeout=30)
+        with mock.patch.object(status.shutil, "which", return_value="gh"), \
+                mock.patch.object(status.subprocess, "run", timeout):
+            self.assertIsNone(status.gh_fetch("repos/x/pulls"))
+            result = status.collect(self.repo(), today=date(2026, 12, 17))
+        self.assertFalse(result["github"])
+        self.assertIn("2026-11-20, 27 days ago", status.as_text(result))
 
 
 if __name__ == "__main__":
