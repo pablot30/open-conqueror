@@ -28,9 +28,9 @@ Run what CI runs, and fix what fails:
 If a tool isn't installed here, such as `cppcheck`, say so in the pull request: CI runs it.
 
 ## Finish
-- Tick the issue's "Done when" boxes that are now true. The robot check is never yours to tick.
+- Leave the issue's "Done when" boxes unticked: `AGENTS.md` ticks them only when the pull request merges or its robot test passes. List the ones you built in your pull request comment instead.
 - Leave a short comment on the pull request:
-  - what you built;
+  - what you built, and which "Done when" items it meets;
   - what you checked, and how;
   - what you couldn't check;
   - **the robot session the maintainer must run.** Say what to set up, which parts move and for how long, what to do and what to watch for, as `AGENTS.md` asks.
