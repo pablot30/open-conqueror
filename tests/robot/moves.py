@@ -4,7 +4,9 @@ REQUIREMENTS = ["F19", "S7"]
 MOVES = True
 SETUP = """Battery charged. Robot on a hard, smooth surface: the floor, or a
 table at least 80 cm by 60 cm with the robot in its middle, facing a long
-side, and nothing within 30 cm of it. Best over the robot's own Wi-Fi
+side, and nothing within 30 cm of it. The straight drive needs 60 cm
+clear in front of the robot: on the table, it asks you to move the robot
+to one end first. Best over the robot's own Wi-Fi
 (--port tcp:192.168.4.1), Upload-Cam switch on Cam, after the steps that
 protect the computer in docs/tools.md, "Joining the robot's network"
 (firewall on, sharing off, routes checked): the turns add up to a full
@@ -16,9 +18,11 @@ with a hand free to press the MODE button, which stops it at any time.
 
 1. On the table or floor: it turns on the spot 90 degrees left, then 90
    degrees right, then a full circle left, each up to 90 degrees a second,
-   with a pause between. Then it drives straight forward at 30% for 2
-   seconds, about 20 to 40 cm. Watch that it turns in place, stops close to
-   where it started facing, and drives straight.
+   with a pause between. Then it asks you to put the robot where it has
+   60 cm clear in front: on the table, at one end, facing along its length.
+   It drives straight forward at 30% for 2 seconds, about 20 to 40 cm.
+   Watch that it turns in place, stops close to where it started facing,
+   and drives straight.
 2. Carpet: it asks whether there is one. If you say yes, it asks you to put
    the robot on the carpet, and turns it 90 degrees left there, raising the
    power if the carpet holds the tracks.
@@ -36,6 +40,7 @@ TOLERANCE_CDEG = 500    # F19: within 5 degrees of the angle asked for
 AGREE_CDEG = 300        # the sensor message's heading and the move's own count
 STRAIGHT_PERCENT = 30
 STRAIGHT_S = 2.0
+STRAIGHT_CLEAR_CM = 60  # in front of the robot: twice the most it should travel
 HOLDING_SHARE = 0.6     # of sensor messages during the drive; the first ones come before the hold starts
 STUCK_WITHIN_S = 4.0    # S7
 SETTLE_S = 1.0
@@ -99,6 +104,8 @@ def one_turn(t, where, degrees):
 
 def straight(t):
     robot = t.robot
+    wait_for_operator(t, f"Put the robot where it has {STRAIGHT_CLEAR_CM} cm clear in front of it: on the table, "
+                         "at one end, facing along its length. Take your hands off.")
     t.step(f"table: straight at {STRAIGHT_PERCENT}% for {STRAIGHT_S:.0f} s")
     since = robot.now()
     result = robot.straight(STRAIGHT_PERCENT, STRAIGHT_S)
