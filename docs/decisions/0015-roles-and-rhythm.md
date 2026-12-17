@@ -41,7 +41,7 @@ Agents decide what has a traceable answer. A choice between trade-offs that fact
 
 - **One pull request per whole feature,** from the logic to the robot test, whatever its size. The 400-line guideline of 0013 no longer applies.
 - **A pull request that changes robot behaviour stays a draft until its robot check passes** and is recorded on it, as [0012](0012-versions-and-a-stable-main.md) asks. The orchestrator gathers the checks of all draft pull requests into one robot session plan.
-- **Small docs fixes** go into one pull request a week, the steward's, rather than an issue each.
+- **Small docs fixes** go into one pull request a week, the steward's, with one issue for the whole batch rather than one each. That keeps CI's rule that every pull request closes an issue.
 
 ### The week
 

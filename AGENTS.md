@@ -44,7 +44,7 @@ Five roles share the work, as decision 0015 sets out (`docs/decisions/0015-roles
 ## Git
 
 - Commit or push only when asked.
-- Every piece of work has a GitHub issue, except small docs fixes, which go into the steward's weekly pull request. Branches are named `<type>/<issue>-<short-description>`, pull requests close their issue with `Closes #<number>`, and commit messages and pull request titles follow Conventional Commits. See `docs/decisions/0009-issues-branches-and-commits.md`.
+- Every piece of work has a GitHub issue. Small docs fixes share one: they go into the steward's weekly pull request, whose issue covers the whole batch. Branches are named `<type>/<issue>-<short-description>`, pull requests close their issue with `Closes #<number>`, and commit messages and pull request titles follow Conventional Commits. See `docs/decisions/0009-issues-branches-and-commits.md`.
 - Work on short branches with pull requests. The maintainer merges, except Dependabot's pull requests: at the start of a session, ask Codex to review each one (a local Codex session, or an `@codex review` comment, since Codex skips bot pull requests on its own). Merge it when the review is clean and CI passes, and close any that another one replaces.
 - Keep the issue's checklist true. Tick a box when its pull request merges or its robot test passes, and link the result (a pull request comment or log) on the issue. A result that only lives in a pull request comment or `build/` is invisible to the next session.
 - When a pull request builds on another, update it from `main` as soon as the first is merged. Never rename a branch that has an open pull request: GitHub closes the pull request.
