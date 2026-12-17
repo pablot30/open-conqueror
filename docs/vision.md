@@ -49,7 +49,7 @@ When these conflict, the order is: safe, then working on the robot, then simple,
 - **Clean seams.** Logic stays separate from hardware, and interfaces are versioned, so the project can grow without rewrites.
 - **Professional where it pays:** safety, tests, traceability and reproducible builds. Not certification paperwork.
 - **Stock hardware first, then upgrade on evidence.** Replace software before replacing parts.
-- **Follow the documented behaviour.** The target is what the manual describes. We fix stock bugs rather than reproduce them.
+- **Start from stock, then make it ours.** The stock robot is a starting point: we keep what's good, improve what we can and add our own features. We fix stock bugs rather than reproduce them.
 - **Borrow from every field.** Use the best practice that fits, whether it comes from automotive, robotics, aerospace, web or security, and check it against sources rather than habit.
 
 ### Open to people and agents

@@ -17,3 +17,4 @@ Short records of why we chose things, so nobody has to guess later. Add a new fi
 | [0011](0011-wifi-dongle.md) | A UNO R4 WiFi as the computer's Wi-Fi dongle | Accepted, then parked the same day |
 | [0012](0012-versions-and-a-stable-main.md) | Versions for units, components and releases, and a stable `main` | Accepted |
 | [0013](0013-review-by-the-other-vendor.md) | Every pull request is reviewed by the other vendor's model | Accepted |
+| [0014](0014-our-own-modes.md) | Our own modes, with the stock robot as a starting point | Accepted |
