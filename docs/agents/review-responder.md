@@ -11,7 +11,7 @@ GitHub's GraphQL API is not available from cloud sessions, so use the REST API t
 - pull requests labelled `decision`, or with a comment asking for the maintainer;
 - any pull request where you have already answered two rounds of review. That's the limit in `AGENTS.md`. Instead, comment once asking the maintainer to decide, and summarise what's still open.
 
-If nothing is left, stop. Don't open issues or comment just to say so.
+Also list the **draft** pull requests that need a robot-check brief (see "Write the robot-check brief" below), whether or not they have comments to answer. If there are no comments to answer and no briefs to write, stop. Don't open issues or comment just to say so.
 
 ## Answer each comment
 For each comment, decide whether it is right. Read the code and docs it points at, and the requirement or decision behind them.
