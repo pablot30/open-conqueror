@@ -113,6 +113,19 @@ class StatusTests(unittest.TestCase):
         self.assertFalse(result["github"])
         self.assertIn("2026-11-20, 27 days ago", status.as_text(result))
 
+    def test_github_output_is_read_as_utf8_whatever_the_locale(self) -> None:
+        body = '[[{"number": 7, "title": "caf\u00e9 \u201dquoted\u201d"}]]'.encode("utf-8")
+
+        def run(*args, **kwargs):
+            # Without an explicit encoding, Windows decodes with the locale's code page.
+            encoding = kwargs.get("encoding") or "cp1252"
+            text = body.decode(encoding, kwargs.get("errors") or "strict")
+            return status.subprocess.CompletedProcess(args[0], 0, stdout=text, stderr="")
+        with mock.patch.object(status.shutil, "which", return_value="gh"), \
+                mock.patch.object(status.subprocess, "run", run):
+            pages = status.gh_fetch("repos/x/pulls")
+        self.assertEqual(pages, [{"number": 7, "title": "caf\u00e9 \u201dquoted\u201d"}])
+
 
 if __name__ == "__main__":
     unittest.main()

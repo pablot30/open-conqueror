@@ -29,8 +29,9 @@ def gh_fetch(path: str) -> Any:
     if gh is None:
         return None
     try:
-        proc = subprocess.run([gh, "api", "--paginate", "--slurp", path], text=True,
-                              capture_output=True, check=False, timeout=30)
+        proc = subprocess.run([gh, "api", "--paginate", "--slurp", path],
+                              capture_output=True, text=True, encoding="utf-8",
+                              errors="replace", check=False, timeout=30)
     except (OSError, subprocess.TimeoutExpired):
         return None
     if proc.returncode != 0:
