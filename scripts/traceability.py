@@ -114,11 +114,13 @@ def latest_result(requirement: str, reports: list[tuple[str, dict[str, Any]]]) -
             worst = max(statuses, key=lambda s: NOT_PASSED.get(s, 0 if s == "passed" else 2))
             status = "incomplete" if worst in ("skipped", "unanswered") else worst
             result = {"status": status, "report": folder, "firmware": firmware}
-            for assessment in report.get("assessments", []):
-                if assessment.get("requirement") == requirement:
-                    # The newest assessment of this requirement wins; the recorded status stays.
-                    result.update({"status": assessment["status"], "recorded_status": status,
-                                   "assessment": {k: assessment.get(k) for k in ("date", "by", "reason")}})
+            # The newest assessment of this requirement wins, by its ISO date whatever
+            # the file's order; on the same date, the later entry. The recorded status stays.
+            matching = [a for a in report.get("assessments", []) if a.get("requirement") == requirement]
+            if matching:
+                assessment = max(reversed(matching), key=lambda a: str(a.get("date") or ""))
+                result.update({"status": assessment["status"], "recorded_status": status,
+                               "assessment": {k: assessment.get(k) for k in ("date", "by", "reason")}})
             return result
     return None
 

@@ -168,6 +168,16 @@ class TraceTests(unittest.TestCase):
         self.assertEqual(row["latest_robot_result"]["status"], "failed")
         self.assertEqual(row["latest_robot_result"]["assessment"]["date"], "2026-03-01")
 
+    def test_the_newest_assessment_wins_whatever_the_file_order(self) -> None:
+        root = self.make_repo({"2026-01-01-a": report("failed")})
+        self.assess(root, "2026-01-01-a", [
+            {"requirement": "S1", "status": "failed", "date": "2026-03-01", "by": "maintainer", "reason": "newer"},
+            {"requirement": "S1", "status": "passed", "date": "2026-02-01", "by": "maintainer", "reason": "older"}])
+        row = self.row(self.trace(root), "S1")
+        self.assertEqual(row["latest_robot_result"]["status"], "failed")
+        self.assertEqual(row["latest_robot_result"]["assessment"]["date"], "2026-03-01")
+        self.assertIn("not passed", row["flags"])
+
     def test_table(self) -> None:
         table = traceability.as_table(self.trace(self.make_repo({"2026-01-01-a": report("passed")}), increment=1))
         self.assertIn("| S1 | safety (1) | `stops` | Passed, 2026-01-01-a, `abc1234` |  |", table)
