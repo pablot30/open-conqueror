@@ -13,7 +13,7 @@ from typing import Any
 
 BAUD = 9600
 DONGLE_BAUD = 115200  # the R4's USB goes through its ESP32-S3, which needs this rate
-PROTOCOL_VERSION = 8  # the firmware reports its own in the version message
+PROTOCOL_VERSION = 9  # the firmware reports its own in the version message
 
 STATES = {0: "standby", 1: "driving", 2: "stopped"}
 FAULTS = {0x01: "link timeout", 0x02: "battery low", 0x04: "battery critical"}
@@ -65,6 +65,81 @@ def drive_message(left: int, right: int) -> bytes:
         if not -100 <= value <= 100:
             raise ValueError("speeds are -100 to 100 percent")
     return f"{{D,{left},{right}}}".encode("ascii")
+
+
+# Moves (F19, protocol 9): {M,id,kind,value,speed} from the computer, and
+# {R,id,result,turned} from the robot when the move ends. The limits match
+# moveRequestValid() in firmware/uno/services/motion/.
+MOVE_TURN = 1      # value: degrees, positive left; speed: the fastest rate, degrees a second
+MOVE_STRAIGHT = 2  # value: tenths of a second; speed: percent, negative backward
+TURN_MAX_DEG = 720
+TURN_RATE_DPS = (10, 180)
+STRAIGHT_MAX_DS = 100
+MOVE_RESULTS = {1: "done", 2: "stuck", 3: "stopped", 4: "no gyro", 5: "timed out"}
+MOVE_DONE = 1
+
+
+def move_message(move_id: int, kind: int, value: int, speed: int) -> bytes:
+    """A move, checked against the firmware's limits, which answers {E,1} to anything else."""
+    if not 1 <= move_id <= 255:
+        raise ValueError("a move's id is 1 to 255")
+    if kind == MOVE_TURN:
+        if value == 0 or not -TURN_MAX_DEG <= value <= TURN_MAX_DEG:
+            raise ValueError(f"a turn is -{TURN_MAX_DEG} to {TURN_MAX_DEG} degrees, and not 0")
+        if not TURN_RATE_DPS[0] <= speed <= TURN_RATE_DPS[1]:
+            raise ValueError(f"a turn's rate is {TURN_RATE_DPS[0]} to {TURN_RATE_DPS[1]} degrees a second")
+    elif kind == MOVE_STRAIGHT:
+        if not 1 <= value <= STRAIGHT_MAX_DS:
+            raise ValueError(f"a straight drive lasts 0.1 to {STRAIGHT_MAX_DS / 10:g} seconds")
+        if speed == 0 or not -100 <= speed <= 100:
+            raise ValueError("a straight drive's speed is -100 to 100 percent, and not 0")
+    else:
+        raise ValueError("a move is a turn (1) or straight (2)")
+    return f"{{M,{move_id},{kind},{value},{speed}}}".encode("ascii")
+
+
+def turn_message(move_id: int, degrees: int, rate_dps: int) -> bytes:
+    return move_message(move_id, MOVE_TURN, degrees, rate_dps)
+
+
+def straight_message(move_id: int, percent: int, seconds: float) -> bytes:
+    tenths = round(seconds * 10)
+    if not 1 <= tenths <= STRAIGHT_MAX_DS:
+        raise ValueError(f"a straight drive lasts 0.1 to {STRAIGHT_MAX_DS / 10:g} seconds")
+    return move_message(move_id, MOVE_STRAIGHT, tenths, percent)
+
+
+@dataclass
+class MoveResult:
+    """The move result message: {R,id,result,turned}, sent once when a move ends."""
+
+    move_id: int
+    result: int
+    turned_cdeg: int  # hundredths of a degree since the move began, positive left
+
+    @property
+    def result_name(self) -> str:
+        return MOVE_RESULTS.get(self.result, str(self.result))
+
+    @property
+    def done(self) -> bool:
+        return self.result == MOVE_DONE
+
+    def to_dict(self) -> dict[str, Any]:
+        return {"id": self.move_id, "result": self.result, "result_name": self.result_name,
+                "turned_deg": round(self.turned_cdeg / 100, 2)}
+
+    def describe(self) -> str:
+        return f"{self.result_name}, turned {self.turned_cdeg / 100:+.1f} deg"
+
+
+def parse_move_result(values: list[str]) -> MoveResult | None:
+    if len(values) != 3:
+        return None
+    try:
+        return MoveResult(*(int(v) for v in values))
+    except ValueError:
+        return None
 
 
 def direction_speeds(direction: str, speed: int) -> tuple[int, int]:
