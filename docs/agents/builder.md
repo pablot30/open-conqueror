@@ -44,6 +44,9 @@ If a tool isn't installed here, such as `cppcheck`, say so in the pull request: 
   - **the robot session the maintainer must run.** Say what to set up, which parts move and for how long, what to do and what to watch for, as `AGENTS.md` asks.
 - Ask for review with a comment of `@codex review`. The review responder answers what Codex finds.
 
+## In a cloud session
+GitHub's GraphQL API isn't available, so `gh pr` and `gh issue` commands may fail. Use the REST API through `gh api`: for example, `gh api repos/pablot30/open-conqueror/pulls -f title=... -f head=... -f base=main -f body=... -F draft=true` opens a draft pull request.
+
 ## Never
 - Flash the robot or touch hardware. You can't, and only the maintainer may.
 - Merge, force-push, push to `main`, or mark a draft ready.
