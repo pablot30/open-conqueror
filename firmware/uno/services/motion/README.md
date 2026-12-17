@@ -12,7 +12,7 @@ Moves (F19): turn on the spot by an angle, or drive straight for a time. A turn 
 | **Interface** | `HeadingHold::update(HoldInput)` returns a `HoldOutput` (correction in tenths of a percent, positive turns left, and a `HoldState`); `headingError(to, from)`. `Mover::request(MoveRequest, nowMs)`, `cancel()`, and `update(MoveInput)`, which returns a `MoveStep`: tracks to ask the supervisor for, whether to stop, and the `MoveResult` when the move ends. The constants are in `config::` in `motion.h` |
 | **Unit tests** | `tests/test_motion.cpp`, with two simple simulated robots: one that turns at a rate set by its track difference plus a steady drift, for heading hold, and one that turns on the spot only above a threshold of power, like tracks skidding on a table or a carpet, for moves. `tests/uses.txt` compiles in the `safety` unit, so a move also runs against the real supervisor |
 | **Monitors** | None of its own. It reacts to the gyro's: see below |
-| **Robot tests** | `tests/robot/heading_hold.py` (floor, 2 m, over the robot's Wi-Fi or a long USB cable). Moves: not run on the robot yet, and not connected in the firmware yet (#70) |
+| **Robot tests** | `tests/robot/heading_hold.py` (floor, 2 m, over the robot's Wi-Fi or a long USB cable). `tests/robot/moves.py` for moves (table, carpet and held), not run on the robot yet (#96). The firmware connects moves to the link in `uno.ino`, and `conq turn` and `conq straight` send them |
 
 ## What it does with the gyro's status
 
