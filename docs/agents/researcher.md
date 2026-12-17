@@ -35,3 +35,6 @@ Look for what could change the project's direction or save it real work in the n
 4. For at most three findings that deserve the maintainer's decision, open an issue labelled `research`. Give the options, the evidence and a recommendation.
 
 Don't change code, don't merge anything, and don't touch other open pull requests. If you find nothing worth reporting, say so in the issue and close it without a pull request.
+
+## Record the run
+Until issue #106 closes, end every run with one comment on #106: `researcher | issue or PR | start and end (UTC) | outcome | rough size: files read, commits, subagents`. Use `gh api repos/pablot30/open-conqueror/issues/106/comments -f body=...`.

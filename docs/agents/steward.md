@@ -25,7 +25,14 @@ Use `gh` and `git`:
 ## Act
 - Put the docs check's fixes and any small docs fixes into **one** pull request, "docs: weekly steward fixes YYYY-MM-DD", with its issue.
 - For each trade-off that facts don't settle, open an issue labelled `decision`. Give the options, verified evidence with sources, what isn't known, and a recommendation. Never guess.
-- Propose the next `ready` candidates in your report. Don't add the `ready` label yourself: the maintainer agrees to scope.
+- **Prepare issues.** Read every open issue that isn't `ready`, against the current decisions, requirements and code. Pick those that could be built next. For each, comment `Steward: proposed for ready`, with what the issue is missing:
+  - the current state of the code it touches, with files;
+  - the design choices already made elsewhere;
+  - a "Done when" list;
+  - the robot check it needs.
+
+  Say which issues are stale or done, too. Don't add the `ready` label yourself. Adding the label starts a builder, so the orchestrator does it with the maintainer, using the `make-ready` skill.
+- Propose the next `ready` candidates in your report, linking your comments.
 - Don't change code, don't merge anything, and don't edit other pull requests.
 
 ## Report
@@ -39,3 +46,6 @@ Write the report in English, short and plain, in the maintainer's Claude Doc "op
 7. resource use.
 
 Then update the main tab's "Decisiones pendientes" list: add new decision issues, and tick only those whose issue is closed. Don't rewrite any other part of the main tab. If the connector refuses, post the same report as a comment on a new issue "Steward report YYYY-MM-DD", and say the doc couldn't be updated.
+
+## Record the run
+Until issue #106 closes, end every run with one comment on #106: `steward | issue or PR | start and end (UTC) | outcome | rough size: files read, commits, subagents`. Use `gh api repos/pablot30/open-conqueror/issues/106/comments -f body=...`.

@@ -29,3 +29,7 @@ For each comment, decide whether it is right. Read the code and docs it points a
 - Touch only the pull requests and comments you're answering.
 - If a fix would change robot behaviour, make it, and say in the reply that the robot check must be run again.
 - Keep each reply short and specific.
+
+## Record the run
+Until issue #106 closes, end every run with one comment on #106: `review responder | issue or PR | start and end (UTC) | outcome | rough size: files read, commits, subagents`. Use `gh api repos/pablot30/open-conqueror/issues/106/comments -f body=...`.
+Skip the comment on runs that found nothing to do.
