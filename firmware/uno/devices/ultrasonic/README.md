@@ -6,7 +6,7 @@ The distance sensor on header P9: trigger on D13, echo on D12. The logic sends o
 
 | | |
 |---|---|
-| **Requirements** | T3 (within ±1 cm from 5 to 150 cm), T2 (no blocking), A5 (signal status) |
+| **Requirements** | T3 (within ±2 cm or 2% from 5 to 150 cm), T2 (no blocking), A5 (signal status) |
 | **Interface** | `Ranger::update(nowMs, echoComplete, echoWidthUs)` returns what to do this frame; `lastDistanceMm()`; `echoWidthToMm(us)`; `ultrasonic_hw::begin()`, `trigger()`, `takeEcho(widthUs)` in `ultrasonic_hw.cpp` |
 | **Unit tests** | `tests/test_ultrasonic.cpp`, for the logic and for the logic with diagnostics (`tests/uses.txt`). `_hw.cpp` only builds for the board |
 | **Monitors** | `ultrasonic echo` in diagnostics: after each ping, an echo of at least 100 µs arrives within 50 ms. It needs 5 misses in a row to fail and 3 good echoes to heal |

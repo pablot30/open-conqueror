@@ -11,6 +11,9 @@ Sources:
   requirements. See firmware/testing/README.md.
 - tests/robot/*.py: each robot test's REQUIREMENTS list.
 - docs/test-reports/*/report.json: the robot results, newest folder last.
+- docs/test-reports/*/assessments.json, if present: dated reassessments of a
+  report's result for a requirement, such as after a requirement changed. The
+  report itself stays as it was recorded.
 """
 
 from __future__ import annotations
@@ -78,10 +81,15 @@ def robot_test_tags(root: Path) -> dict[str, list[str]]:
 
 
 def robot_results(root: Path) -> list[tuple[str, dict[str, Any]]]:
-    """(report folder, report.json) pairs, oldest first. Folders start with their date."""
+    """(report folder, report.json) pairs, oldest first. Folders start with their date.
+    A report's assessments.json, if any, comes along under the key "assessments"."""
     reports = []
     for path in sorted((root / "docs" / "test-reports").glob("*/report.json")):
-        reports.append((path.parent.relative_to(root).as_posix(), json.loads(path.read_text(encoding="utf-8"))))
+        report = json.loads(path.read_text(encoding="utf-8"))
+        assessments = path.parent / "assessments.json"
+        if assessments.is_file():
+            report["assessments"] = json.loads(assessments.read_text(encoding="utf-8"))
+        reports.append((path.parent.relative_to(root).as_posix(), report))
     return reports
 
 
@@ -105,7 +113,13 @@ def latest_result(requirement: str, reports: list[tuple[str, dict[str, Any]]]) -
         if statuses:
             worst = max(statuses, key=lambda s: NOT_PASSED.get(s, 0 if s == "passed" else 2))
             status = "incomplete" if worst in ("skipped", "unanswered") else worst
-            return {"status": status, "report": folder, "firmware": firmware}
+            result = {"status": status, "report": folder, "firmware": firmware}
+            for assessment in report.get("assessments", []):
+                if assessment.get("requirement") == requirement:
+                    # The newest assessment of this requirement wins; the recorded status stays.
+                    result.update({"status": assessment["status"], "recorded_status": status,
+                                   "assessment": {k: assessment.get(k) for k in ("date", "by", "reason")}})
+            return result
     return None
 
 
@@ -172,6 +186,8 @@ def as_table(result: dict[str, Any]) -> str:
         if r:
             commit = (r.get("firmware") or {}).get("commit", "?")
             result_text = f"{r['status'].capitalize()}, {Path(r['report']).name}, `{commit}`"
+            if r.get("assessment"):
+                result_text += f" (reassessed {r['assessment']['date']}; recorded {r['recorded_status']})"
         lines.append(f"| {row['id']} | {unit_text} | {robot_text} | {result_text} | {'; '.join(row['flags'])} |")
     notes = [f"Unknown requirement {item['id']} in {item['where']}" for item in result["unknown_ids"]]
     notes += result["build_order_problems"]

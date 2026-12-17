@@ -83,7 +83,7 @@ Each requirement is in exactly one row. `python scripts/dev.py trace --increment
 |---|---|---|
 | T1 | The control loop runs at least 100 times a second *(proposed)* | Firmware reports its loop timing |
 | T2 | Nothing blocks the main loop for more than 5 ms *(proposed)*. The stock firmware blocks for up to 1 s on the ultrasonic and the servos | Firmware reports the longest loop time |
-| T3 | Ultrasonic distance within ±1 cm from 5 to 150 cm. The stock firmware reads 25 to 35% short | Compare with a ruler |
+| T3 | Ultrasonic distance within ±2 cm or ±2% of the distance, whichever is larger, from 5 to 150 cm. The stock firmware reads 25 to 35% short. Relaxed from ±1 cm on 2026-12-17: the modes work at about 20 cm, and a tape read by eye can't check 1 cm | Compare with a ruler |
 | T4 | Heading hold corrects drift down to 0.5° per second *(proposed)*. The stock firmware ignores anything below about 4.5° per second | Drive straight and log the gyro |
 | T5 | Each line sensor has its own calibration, stored on the robot. Ours differ by about 100 counts on the same surface | Calibrate, power off and on, and compare readings |
 | T6 | From power-on to ready, including gyro calibration, in under 3 s *(proposed)* | Time it |

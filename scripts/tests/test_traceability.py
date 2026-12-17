@@ -67,6 +67,10 @@ class TraceTests(unittest.TestCase):
             (root / "docs" / "test-reports" / folder / "report.json").write_text(json.dumps(content), encoding="utf-8")
         return root
 
+    def assess(self, root: Path, folder: str, entries: list[dict]) -> None:
+        path = root / "docs" / "test-reports" / folder / "assessments.json"
+        path.write_text(json.dumps(entries), encoding="utf-8")
+
     def trace(self, root: Path, increment=None, commits=0) -> dict:
         return traceability.trace(root, increment, since=lambda *_: commits)
 
@@ -132,6 +136,37 @@ class TraceTests(unittest.TestCase):
         self.assertEqual(problems, ["T1 is in no row of the build order",
                                     "S1 is in more than one row of the build order",
                                     "Q7 is in the build order but isn't a requirement"])
+
+    def test_an_assessment_changes_the_status_and_keeps_the_recorded_one(self) -> None:
+        root = self.make_repo({"2026-01-01-a": report("failed")})
+        self.assess(root, "2026-01-01-a", [{"requirement": "S1", "status": "passed", "date": "2026-02-01",
+                                            "by": "maintainer", "reason": "limit relaxed"}])
+        row = self.row(self.trace(root), "S1")
+        self.assertEqual(row["latest_robot_result"]["status"], "passed")
+        self.assertEqual(row["latest_robot_result"]["recorded_status"], "failed")
+        self.assertEqual(row["latest_robot_result"]["assessment"]["date"], "2026-02-01")
+        self.assertEqual(row["flags"], [])
+        table = traceability.as_table(self.trace(root, increment=1))
+        self.assertIn("Passed, 2026-01-01-a, `abc1234` (reassessed 2026-02-01; recorded failed)", table)
+
+    def test_an_assessment_touches_only_its_requirement_and_its_report(self) -> None:
+        root = self.make_repo({"2026-01-01-a": report("failed"), "2026-02-01-b": report("failed")})
+        self.assess(root, "2026-01-01-a", [{"requirement": "S1", "status": "passed", "date": "2026-02-02",
+                                            "by": "maintainer", "reason": "old report"}])
+        self.assertEqual(self.row(self.trace(root), "S1")["latest_robot_result"]["status"], "failed")
+        root = self.make_repo({"2026-01-01-a": report("failed")})
+        self.assess(root, "2026-01-01-a", [{"requirement": "S2", "status": "passed", "date": "2026-02-02",
+                                            "by": "maintainer", "reason": "other requirement"}])
+        self.assertEqual(self.row(self.trace(root), "S1")["latest_robot_result"]["status"], "failed")
+
+    def test_the_newest_assessment_wins(self) -> None:
+        root = self.make_repo({"2026-01-01-a": report("failed")})
+        self.assess(root, "2026-01-01-a", [
+            {"requirement": "S1", "status": "passed", "date": "2026-02-01", "by": "maintainer", "reason": "first"},
+            {"requirement": "S1", "status": "failed", "date": "2026-03-01", "by": "maintainer", "reason": "second"}])
+        row = self.row(self.trace(root), "S1")
+        self.assertEqual(row["latest_robot_result"]["status"], "failed")
+        self.assertEqual(row["latest_robot_result"]["assessment"]["date"], "2026-03-01")
 
     def test_table(self) -> None:
         table = traceability.as_table(self.trace(self.make_repo({"2026-01-01-a": report("passed")}), increment=1))

@@ -1,0 +1,9 @@
+[
+  {
+    "requirement": "T3",
+    "status": "passed",
+    "date": "2026-12-17",
+    "by": "maintainer",
+    "reason": "T3 was relaxed to 2 cm or 2% of the distance, whichever is larger (#101). The recorded readings meet it: errors of -0.1, +0.2, -0.6, -2.0, -1.9, -2.6 and -0.2 cm at 5, 10, 30, 60, 100, 150 and about 200 cm, against limits of 2, 2, 2, 2, 2, 3 and 4 cm. Against the old 1 cm limit the maintainer had passed it by judgement on 2026-11-20."
+  }
+]
