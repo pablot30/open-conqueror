@@ -4,7 +4,7 @@ One report for each increment, written when its robot tests pass ([0007](../deci
 
 `conq test` writes each run to `build/robot-tests/<time>/` in the same layout as a report: `report.json`, with the logs in `logs/`. Its paths are relative to `report.json` and it writes no absolute paths, so a run can be copied in as it is. When a report gathers several runs, merge their `reports` lists into one `report.json`. Check the logs for personal data before committing them.
 
-A report's `report.json` is never changed after it's committed. If a result is judged again later, for example because a requirement changed, add an entry to `assessments.json` beside it: the requirement, the new status, the date, who decided and why. If a requirement has several entries, the one with the newest date wins, whatever their order in the file. `dev.py trace` shows the new status, the date and the status that was recorded.
+A report's `report.json` is never changed after it's committed. If a result is judged again later, for example because a requirement changed, add an entry to `assessments.json` beside it: the requirement, the new status, the date, who decided and why. If a requirement has several entries, the one with the newest date wins, whatever their order in the file. The date must be `YYYY-MM-DD` and the status `passed`, `failed` or `incomplete`; `dev.py trace` ignores an entry that isn't, and says so. `dev.py trace` shows the new status, the date and the status that was recorded.
 
 | Report | Firmware | Result |
 |---|---|---|

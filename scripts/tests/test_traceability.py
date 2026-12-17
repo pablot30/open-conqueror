@@ -178,6 +178,21 @@ class TraceTests(unittest.TestCase):
         self.assertEqual(row["latest_robot_result"]["assessment"]["date"], "2026-03-01")
         self.assertIn("not passed", row["flags"])
 
+    def test_an_assessment_with_unexpected_fields_is_ignored_and_noted(self) -> None:  # file-to-terminal escaping
+        root = self.make_repo({"2026-01-01-a": report("failed")})
+        self.assess(root, "2026-01-01-a", [
+            {"requirement": "S1", "status": "passed", "date": "2026-02-01\x1b[2J\x1b[H", "by": "x", "reason": "y"},
+            {"requirement": "S1", "status": "passed\x1b[2J", "date": "2026-02-02", "by": "x", "reason": "y"},
+            "not an object"])
+        result = self.trace(root, increment=1)
+        row = self.row(result, "S1")
+        self.assertEqual(row["latest_robot_result"]["status"], "failed")
+        self.assertNotIn("assessment", row["latest_robot_result"])
+        self.assertEqual(len(result["assessment_problems"]), 3)
+        table = traceability.as_table(result)
+        self.assertNotIn("\x1b", table)
+        self.assertIn("docs/test-reports/2026-01-01-a/assessments.json: entry 1 ignored", table)
+
     def test_table(self) -> None:
         table = traceability.as_table(self.trace(self.make_repo({"2026-01-01-a": report("passed")}), increment=1))
         self.assertIn("| S1 | safety (1) | `stops` | Passed, 2026-01-01-a, `abc1234` |  |", table)

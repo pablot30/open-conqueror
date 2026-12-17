@@ -30,6 +30,8 @@ ID = re.compile(r"\b([A-Z]{1,2}\d+)\b")
 ARCHITECTURE_SECTION = re.compile(r"^A\d+$")
 TEST_FUNCTION = re.compile(r"^void (\w+)\(\) \{[ \t]*//(.*)$", re.MULTILINE)
 NOT_PASSED = {"failed": 3, "incomplete": 2, "skipped": 1, "unanswered": 1}
+ISO_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
+ASSESSED_STATUSES = ("passed", "failed", "incomplete")
 
 
 def requirement_ids(text: str) -> list[str]:
@@ -80,16 +82,33 @@ def robot_test_tags(root: Path) -> dict[str, list[str]]:
     return tags
 
 
-def robot_results(root: Path) -> list[tuple[str, dict[str, Any]]]:
+def valid_assessment(entry: Any) -> bool:
+    """An assessment's printed fields have their expected shape, so nothing else,
+    such as a terminal control sequence, reaches the trace table."""
+    return (isinstance(entry, dict)
+            and isinstance(entry.get("requirement"), str) and re.fullmatch(r"[A-Z]{1,2}\d+", entry["requirement"]) is not None
+            and isinstance(entry.get("date"), str) and ISO_DATE.fullmatch(entry["date"]) is not None
+            and entry.get("status") in ASSESSED_STATUSES)
+
+
+def robot_results(root: Path, problems: list[str] | None = None) -> list[tuple[str, dict[str, Any]]]:
     """(report folder, report.json) pairs, oldest first. Folders start with their date.
-    A report's assessments.json, if any, comes along under the key "assessments"."""
+    A report's assessments.json, if any, comes along under the key "assessments".
+    Entries that aren't valid are left out, and noted in `problems`, if given."""
     reports = []
     for path in sorted((root / "docs" / "test-reports").glob("*/report.json")):
         report = json.loads(path.read_text(encoding="utf-8"))
+        folder = path.parent.relative_to(root).as_posix()
         assessments = path.parent / "assessments.json"
         if assessments.is_file():
-            report["assessments"] = json.loads(assessments.read_text(encoding="utf-8"))
-        reports.append((path.parent.relative_to(root).as_posix(), report))
+            entries = json.loads(assessments.read_text(encoding="utf-8"))
+            entries = entries if isinstance(entries, list) else [entries]
+            report["assessments"] = [e for e in entries if valid_assessment(e)]
+            if problems is not None:
+                problems += [f"{folder}/assessments.json: entry {n} ignored, it needs a requirement ID, "
+                             f"a YYYY-MM-DD date and a status of {', '.join(ASSESSED_STATUSES)}"
+                             for n, e in enumerate(entries, 1) if not valid_assessment(e)]
+        reports.append((folder, report))
     return reports
 
 
@@ -141,7 +160,8 @@ def trace(root: Path, increment: int | None = None, since=commits_since) -> dict
     order = build_order(text, repeated)
     unit_tags = unit_test_tags(root)
     robot_tags = robot_test_tags(root)
-    reports = robot_results(root)
+    assessment_problems: list[str] = []
+    reports = robot_results(root, assessment_problems)
 
     unknown = [{"id": i, "where": f"{t['file']}: {t['test']}"} for t in unit_tags for i in t["ids"] if i not in known]
     unknown += [{"id": i, "where": f"tests/robot/{name}.py"} for name, ids in robot_tags.items()
@@ -171,7 +191,7 @@ def trace(root: Path, increment: int | None = None, since=commits_since) -> dict
     build_order_problems += [f"{i} is in more than one row of the build order" for i in repeated]
     build_order_problems += [f"{i} is in the build order but isn't a requirement" for i in order if i not in known]
     return {"ok": True, "increment": increment, "requirements": rows, "unknown_ids": unknown,
-            "build_order_problems": build_order_problems}
+            "build_order_problems": build_order_problems, "assessment_problems": assessment_problems}
 
 
 def as_table(result: dict[str, Any]) -> str:
@@ -193,4 +213,5 @@ def as_table(result: dict[str, Any]) -> str:
         lines.append(f"| {row['id']} | {unit_text} | {robot_text} | {result_text} | {'; '.join(row['flags'])} |")
     notes = [f"Unknown requirement {item['id']} in {item['where']}" for item in result["unknown_ids"]]
     notes += result["build_order_problems"]
+    notes += result.get("assessment_problems", [])
     return "\n".join(lines + ([""] + notes if notes else []))
