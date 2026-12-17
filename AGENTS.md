@@ -24,7 +24,7 @@ Stage 2, after increment 2. Increment 1, the walking skeleton, passed its robot 
 
 ## Roles and rhythm
 
-These roles share the work, as decision 0015 sets out (`docs/decisions/0015-roles-and-rhythm.md`). The scheduled agents' instructions are in `docs/agents/`.
+These roles share the work, as decision 0015 sets out (`docs/decisions/0015-roles-and-rhythm.md`). The scheduled agents' instructions are in `docs/agents/`. The orchestrator's routines are Claude Code skills in `.claude/skills/`: `session-start`, `make-ready`, `robot-session` and `docs-check`. A `SessionStart` hook in `.claude/settings.json` runs `python scripts/dev.py status`, so each session starts with the facts. Agents without skills read the same files as plain instructions.
 - the **maintainer**, who decides;
 - the **orchestrator**, the interactive session;
 - the **steward**, on Sundays;

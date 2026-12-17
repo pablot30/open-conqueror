@@ -9,6 +9,7 @@ Usage:
     python scripts/dev.py upload [--target T] [--port P]  flash a firmware
     python scripts/dev.py trace [--increment N] [--json]  each requirement's tests and latest robot result
     python scripts/dev.py docs [--json]                 check the docs' links, IDs and indexes
+    python scripts/dev.py status [--json]               open pull requests, decisions, ready issues, last robot test
 
 Targets: uno, the robot's UNO (Upload-Cam switch on Upload), and dongle, the
 UNO R4 WiFi that links the computer to the robot over Wi-Fi.
@@ -28,6 +29,7 @@ from pathlib import Path
 from typing import Any
 
 import docscheck
+import status as project_status
 import traceability
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -430,6 +432,11 @@ def docs(args: argparse.Namespace) -> int:
     return emit(result, args.json, docscheck.as_text(result))
 
 
+def status(args: argparse.Namespace) -> int:
+    result = project_status.collect(ROOT)
+    return emit(result, args.json, project_status.as_text(result))
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -461,6 +468,9 @@ def main() -> int:
     p = sub.add_parser("docs", help="check the docs' links, requirement IDs and indexes (the script half)")
     p.add_argument("--json", action="store_true", help="print a JSON report")
     p.set_defaults(func=docs)
+    p = sub.add_parser("status", help="the project at a glance, for the session brief (reads GitHub, changes nothing)")
+    p.add_argument("--json", action="store_true", help="print a JSON report")
+    p.set_defaults(func=status)
     args = parser.parse_args()
     return args.func(args)
 
