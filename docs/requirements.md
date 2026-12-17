@@ -2,7 +2,7 @@
 
 What our software must do on the stock robot, and how we'll check each requirement. This replaces the earlier feature list. Stage 2 covers the UNO, stage 3 the camera board.
 
-The behaviour comes from ELEGOO's manual, except where [decision 0004](decisions/0004-own-protocol-and-control-page.md) replaces the stock app with our own tool and web page. Where the manual is silent, the stock firmware is the reference. We don't reproduce stock bugs.
+The stock robot is our starting point, not the target ([decision 0014](decisions/0014-our-own-modes.md)). We keep its good behaviours, change them where we have a better way, and add our own. Our own tool and web page replace the stock app ([decision 0004](decisions/0004-own-protocol-and-control-page.md)). We don't reproduce stock bugs.
 
 **Status: draft.** Numbers marked *proposed* are starting points, to be confirmed by measurements on the robot. We build these in increments, in the [build order](#build-order) below ([decision 0006](decisions/0006-walking-skeleton-first.md)).
 
@@ -22,7 +22,7 @@ Each increment runs on the robot before the next one starts. A requirement joins
 |---|---|---|
 | **1. Walking skeleton** | F2, F3, F4, S1, S3, S4, S5, S9, S10, T2, T8, D4, D6 | Driving without the gyro, over USB. S1 from the computer tool and the MODE button. Pull requests, CI, unit tests, cppcheck |
 | 2. Sensors and status | F1, F5, F10, F13, F14, F15, S2, T1, T3, T4, T6 | Gyro, LED, servos, ultrasonic, IR remote |
-| 3. Modes | F6, F7, F8, F9, S6, S7, S8, T5 | Line tracking, obstacle avoidance, follow, MODE button cycling |
+| 3. Modes | F19, F6, F7, F8, F9, F20, F21, S6, S7, S8, T5 | Moves by angle and time first, then line tracking, obstacle avoidance, follow and MODE button cycling, then the self-check and the scan |
 | 4. Wi-Fi and tools | F11, D1, D7, D8, D9, T7 | Through the stock camera bridge. Plot recordings with existing tools first |
 | Every increment | D5, Q2, Q4, Q6 | In a light form: unit tests and CI on three systems, no new cppcheck findings, merges through pull requests, and requirement IDs in tests and commits |
 | Later | D2, D3, D10, D11, D12, D13, D14, D15, D16, Q1, Q3, Q5, S11, S12, F12, F16, F17, F18 | Each comes back when we need it: wireless updates and security with our camera firmware in stage 3 (F12, F16 to F18), the MISRA mapping and coverage gates once the code settles, description files once the protocol settles |
@@ -37,6 +37,7 @@ Each requirement is in exactly one row. `python scripts/dev.py trace --increment
 |---|---|---|---|
 | F1 | Drive forward and backward, holding a straight line with the gyro | 2 | Drive 2 m on a flat floor and measure how far it drifts sideways |
 | F2 | Turn left and right on the spot | 2 | Watch it turn on the robot |
+| F19 | **Moves:** turn on the spot by a given angle, and drive straight for a given time, using the gyro, on any surface. Turns land within ±5° *(proposed)*. The modes and the computer build on these moves | 2 | Turn 90° and 360° on two different floors, and measure the result |
 | F3 | Drive in eight directions at a variable speed | 2 | Command each direction from the computer tool |
 | F4 | Stop on command | 2 | Covered by S1 |
 
@@ -45,16 +46,16 @@ Each requirement is in exactly one row. `python scripts/dev.py trace --increment
 | ID | Requirement | Stage | How we check |
 |---|---|---|---|
 | F5 | **Standby:** motors stopped, LED breathing violet | 2 | Watch it on the robot |
-| F6 | **Line tracking:** follows a dark line, LED green. If it loses the line, it searches briefly, then stops | 2 | Run a taped loop on a light floor |
-| F7 | **Obstacle avoidance:** drives forward until something is within 20 cm, turns towards a clear direction and carries on, LED yellow | 2 | Run it on open floor with a box in its path |
-| F8 | **Follow:** follows an object within 20 cm. With nothing ahead, it turns 90° left, then 90° right, then stops, LED blue | 2 | Lead it with a box, then take the box away |
+| F6 | **Line tracking:** calibrates itself by turning over the line, then follows a dark line, LED green. If it loses the line, it searches by turning a set angle each way, then stops | 2 | Run a taped loop on a light floor, and on a second floor without changing any setting |
+| F7 | **Obstacle avoidance:** drives forward until something is within 20 cm. Then it looks left and right by turning a measured angle, turns towards the clearer side and carries on, LED yellow | 2 | Run it on open floor with a box in its path, and in a corner |
+| F8 | **Follow:** keeps a set distance from an object ahead, slowing smoothly as it gets close. With nothing ahead, it searches by turning 90° left, then 90° right, then stops, LED blue | 2 | Lead it with a box, then take the box away |
 
 ### Control
 
 | ID | Requirement | Stage | How we check |
 |---|---|---|---|
 | F9 | **MODE button** cycles through line tracking, obstacle avoidance, follow and standby | 2 | Press it on the robot |
-| F10 | **IR remote:** arrows drive, OK stops, 1 to 3 select modes, and 4 to 6 raise, reset and lower the line-tracking threshold | 2 | Use each key |
+| F10 | **IR remote:** arrows drive, OK stops, and 1 to 3 select modes | 2 | Use each key |
 | F11 | **Computer tool:** driving, mode selection, camera pan and tilt, LED brightness, and live sensor readings | 2 | Use each function |
 | F12 | **Web control page:** eight-direction driving, mode buttons, live video, resolution, camera pan and tilt, LED brightness | 3 | Use each function from a phone and a computer |
 
@@ -65,6 +66,8 @@ Each requirement is in exactly one row. `python scripts/dev.py trace --increment
 | F13 | Calibrate the gyro at power-on, with the robot standing still | 2 | Watch the startup |
 | F14 | Centre the camera servos at power-on | 2 | Watch the startup |
 | F15 | Show a low battery by flashing the LED red | 2 | Run it from a bench supply turned down to the threshold |
+| F20 | **Self-check:** on command, the robot checks each part it can: gyro, ultrasonic, line sensors, camera servos, LED, battery, and each track with a short turn confirmed by the gyro. It reports what passed and what failed, to the computer and on the LED | 2 | Run it, then unplug a sensor and run it again |
+| F21 | **Scan:** the robot spins once on the spot, slowly, and reports the distance at each heading, so the computer can draw its surroundings | 2 | Place boxes at known angles and distances, and compare |
 
 ### Camera board
 
@@ -159,6 +162,7 @@ These apply to every change before it's merged. For now they apply in the light 
 
 ## Deliberate differences from stock
 
+- **Our own modes:** the stock modes are improved, and the robot gains moves by angle, a self-check and a scan ([decision 0014](decisions/0014-our-own-modes.md)). The line-tracking threshold keys are replaced by self-calibration.
 - **Bugs get fixed:** see the [first look at the stock firmware](notebook/2026-11-03-first-look-at-stock-firmware.md) and the [motor channels](notebook/2026-11-06-motor-channels.md).
 - **No EleRobot app:** our own tool and page replace it, and its graphical programming and DIY mode are dropped.
 - **Wi-Fi gets a password:** today anyone in range can join and drive the robot.
