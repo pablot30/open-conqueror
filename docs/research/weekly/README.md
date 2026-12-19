@@ -1,6 +1,6 @@
 # Weekly research
 
-The researcher's reports, one each Saturday ([decision 0015](../../decisions/0015-roles-and-rhythm.md), [instructions](../../agents/researcher.md)). Each answers the open research requests and adds a scan of what could change the project. Proposals that need the maintainer become issues labelled `research`.
+The researcher's reports, one each Saturday ([decision 0015](../../decisions/0015-roles-and-rhythm.md), [instructions](../../agents/researcher.md)). Each answers the open research requests and adds a scan of what could change the project. Proposals become issues labelled `research`, and those that need the maintainer to choose between trade-offs also carry `decision` ([AGENTS.md](../../../AGENTS.md)), so they reach the status brief.
 
 | Date | Covers |
 |---|---|
