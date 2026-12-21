@@ -37,11 +37,12 @@ Don't start other cloud sessions: two builders on one branch get in each other's
 Run what CI runs, and fix what fails:
 - `python scripts/dev.py test`
 - `python scripts/dev.py build` (no warnings, and within T8)
+- `python scripts/dev.py lint` (cppcheck, the static analysis CI runs). A cloud session lacks cppcheck: install it in the sandbox with `sudo apt-get install --yes cppcheck` (or without `sudo` if you're root). That's the only install allowed there.
 - `python scripts/dev.py docs`
 - `python -m unittest discover -s scripts/tests`
 - `python -m unittest discover -s host/tests`
 
-If a tool isn't installed here, such as `cppcheck`, say so in the pull request: CI runs it.
+If a check can't run here, say so in the pull request: CI runs it.
 
 ## Finish
 - Leave the issue's "Done when" boxes unticked: `AGENTS.md` ticks them only when the pull request merges or its robot test passes. List the ones you built in your pull request comment instead.

@@ -11,7 +11,7 @@ GitHub's GraphQL API is not available from cloud sessions, so use the REST API t
 - pull requests labelled `decision`, or with a comment asking for the maintainer;
 - any pull request where you have already answered two rounds of review. That's the limit in `AGENTS.md`. Instead, comment once asking the maintainer to decide, and summarise what's still open.
 
-If nothing is left, stop. Don't open issues or comment just to say so.
+Also list the **draft** pull requests that need a robot-check brief (see "Write the robot-check brief" below), whether or not they have comments to answer. If there are no comments to answer and no briefs to write, stop. Don't open issues or comment just to say so.
 
 ## Answer each comment
 For each comment, decide whether it is right. Read the code and docs it points at, and the requirement or decision behind them.
@@ -22,6 +22,32 @@ For each comment, decide whether it is right. Read the code and docs it points a
 
   Run what CI runs and is runnable here: `python scripts/dev.py docs`, `python scripts/dev.py test`, and `python -m unittest discover -s scripts/tests` and `-s host/tests` when they apply. Commit with a Conventional Commits message that names the issue as `Refs #<n>`, and push. Then reply to the comment with the commit and what changed, with `gh api repos/pablot30/open-conqueror/pulls/<n>/comments/<id>/replies -f body=...`. Resolving the thread needs GraphQL, so leave that to the maintainer or the orchestrator: the reply is the record.
 - **It's wrong, or not worth it:** reply with the reason and the evidence: a file and line, a requirement, a decision. A trade-off that facts don't settle goes to the maintainer: say so in the reply, and leave the thread open.
+
+## Write the robot-check brief
+The maintainer tests drafts on the robot in short sessions, and needs to know quickly which to test first and what to watch. When a **draft** pull request has:
+- every Codex comment answered;
+- CI passing;
+- no robot-check brief yet, or new commits since the last one;
+
+then judge it independently. Don't trust the builder's own summary; read the diff, the tests and the issue. Post one comment that starts with `Robot-check brief:`, with these parts:
+- **Confidence: high, medium or low** that it works on the robot first time, with the reasons. Count against it:
+  - hardware facts not verified on the robot;
+  - simulated-only behaviour;
+  - timing near the 10 ms frame;
+  - thin tests;
+  - checks that couldn't run.
+- **Risk:**
+  - **safety:** motors and stops (S IDs);
+  - **motion:** moves, without a safety rule involved;
+  - **sensors**;
+  - **host only:** nothing on the robot moves.
+
+  Add what could go wrong, and how bad it would be.
+- **What to watch during the test,** and what result means "stop the test".
+- **Setup and time:** tracks lifted, table, floor or carpet; USB or Wi-Fi; minutes.
+- **Priority: 1 to 3.** 1 means test it first, because it unblocks other work or carries the most risk.
+
+Keep it under 15 lines. A new commit on the pull request means a new brief.
 
 ## Limits
 - Never merge, force-push, rebase someone else's work, or push to `main`.
