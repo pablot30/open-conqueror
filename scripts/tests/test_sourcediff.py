@@ -68,11 +68,27 @@ class SameCodeTests(unittest.TestCase):
         self.assertTrue(self.same(old, "// note \\\nint y;\n"))
         self.assertFalse(self.same(old, "// note\nint x;\n"))
 
+    def test_a_backslash_joins_lines_before_comments_are_found(self) -> None:
+        # The compiler joins the lines first: "*\\" then "/" closes the
+        # comment, so the code after it is code.
+        old = "/* note *\\\n/ int value = 1; /* tail */\n"
+        self.assertFalse(self.same(old, old.replace("1;", "2;")))
+        self.assertFalse(self.same("int a = 1; /\\\n/ b\nint c;\n", "int a = 1; /\\\n/ b\nint d;\n"))
+        self.assertTrue(self.same("#define A \\\n  1 // x\n", "#define A 1 // y\n"))
+
+    def test_comment_markers_inside_header_names_are_code(self) -> None:
+        self.assertFalse(self.same("#include <a//b.h>\n", "#include <a//c.h>\n"))
+        self.assertFalse(self.same("#include <a/*b.h>\n", "#include <a/*c.h>\n"))
+        self.assertFalse(self.same("#if __has_include(<a//b.h>)\n#endif\n", "#if __has_include(<a//c.h>)\n#endif\n"))
+        self.assertTrue(self.same("#include <a.h> // x\n", "#include <a.h> // y\n"))
+
     def test_doubt_means_code(self) -> None:
         # An unterminated comment or literal, or a digit separator.
         self.assertFalse(self.same("/* open\n", "/* open more\n"))
         self.assertFalse(self.same('const char* s = "open\n', 'const char* s = "open // x\n'))
         self.assertFalse(self.same("int n = 1'000; // a\n", "int n = 1'000; // b\n"))
+        # A raw string literal where a backslash ends a line.
+        self.assertFalse(self.same('auto s = R"(a\\\nb)"; // a\n', 'auto s = R"(a\\\nb)"; // b\n'))
 
     def test_other_files_must_be_identical(self) -> None:
         self.assertTrue(self.same("a b", "a b", "notes.txt"))

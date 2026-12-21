@@ -14,6 +14,13 @@ C_SUFFIXES = (".h", ".hpp", ".c", ".cpp", ".cc", ".ino")
 RAW_PREFIX = re.compile(r"(?:^|[^\w])(?:u8|u|U|L)?R$")
 RAW_OPENING = re.compile(r'"([^()\\\s]{0,16})\(')
 WHITESPACE = re.compile(r"\s+")
+# A backslash that ends a line joins it to the next, before comments are found.
+SPLICE = re.compile(r"\\\r?\n")
+RAW_QUOTE = re.compile(r'R"')
+# A line, comments already removed, that has opened a header name such as
+# <a//b.h>, where // and /* aren't comments.
+OPEN_HEADER_NAME = re.compile(
+    r"(?:^\s*#\s*(?:include|include_next|import)\s*|__has_include\s*\(\s*)<[^>]*$")
 
 
 def squeeze(code: str) -> str:
@@ -66,6 +73,12 @@ def code_only(text: str) -> str | None:
     """The text without its comments, each replaced by a space, and with
     whitespace squeezed outside string and character literals. None when the
     text can't be read with certainty."""
+    if SPLICE.search(text):
+        # The compiler joins the lines first, so a comment can open or close
+        # across them. Inside a raw string literal it doesn't: there, doubt.
+        if RAW_QUOTE.search(text):
+            return None
+        text = SPLICE.sub("", text)
     literals: list[str] = []  # kept as they are
     code: list[str] = []      # the rest, squeezed at the end
     pending: list[str] = []
@@ -73,6 +86,8 @@ def code_only(text: str) -> str | None:
     while i < n:
         two = text[i:i + 2]
         c = text[i]
+        if two in ("//", "/*") and OPEN_HEADER_NAME.search("".join(pending).rsplit("\n", 1)[-1]):
+            return None  # inside a header name: doubt
         if two == "//":
             pending.append(" ")
             i = line_comment_end(text, i)
