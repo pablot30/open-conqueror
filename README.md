@@ -28,6 +28,7 @@ The software is built through AI-driven development, using [Claude Code](https:/
 | [Architecture](docs/architecture.md) | How the software is split across machines, and how each part is built |
 | [Hardware](docs/hardware/README.md) | Parts, pin map, circuits, power, camera board and stock protocol |
 | [Firmware](firmware/README.md) | How to build, test and flash, and the protocol |
+| [Interface comments](docs/coding.md) | How a unit's header describes its interface, and how it's checked |
 | [Tools](docs/tools.md) | What to install, and how to update and remove it |
 | [Novelties](docs/novelties/README.md) | Ideas from this project we haven't found anywhere else |
 | [Research](docs/research/README.md) | Reports written before big decisions |

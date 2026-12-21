@@ -1,5 +1,6 @@
-// The safety supervisor: the only code that decides what the motors do,
-// from commands, time and the battery. See docs/architecture.md, A2.
+/// @file
+/// The safety supervisor: the only code that decides what the motors do,
+/// from commands, time and the battery. See docs/architecture.md, A2.
 #ifndef OC_SAFETY_H
 #define OC_SAFETY_H
 
@@ -8,52 +9,89 @@
 namespace oc {
 
 namespace config {
-// S3: drive commands expire after this long without a new one (proposed).
+/// How long a drive command lasts without a new one, in ms (proposed).
+/// @req S3
 const uint32_t kLinkTimeoutMs = 300U;
-// The most that heading hold may add to one track and take from the other,
-// in tenths of a percent of the allowed maximum. The supervisor limits it
-// itself, whatever it is asked for.
+/// The most that heading hold may add to one track and take from the other,
+/// in tenths of a percent of the allowed maximum. The supervisor limits it
+/// itself, whatever it is asked for.
 const int16_t kMaxTrimPermille = 60;
 }  // namespace config
 
+/// What the supervisor is doing with the motors.
 enum class DriveState : uint8_t {
-  kStandby = 0,  // S5: driver in standby since power-on, motors coast
-  kDriving = 1,  // following the latest drive command
-  kStopped = 2,  // motors braked after a stop, timeout or low battery
+  kStandby = 0,  ///< Driver in standby since power-on, motors coast (S5).
+  kDriving = 1,  ///< Following the latest drive command.
+  kStopped = 2,  ///< Motors braked after a stop, timeout or low battery.
 };
 
-// What to send to the motor driver. PWM is -255 to 255, negative is backward.
+/// What to send to the motor driver.
 struct MotorOutput {
-  bool enabled;  // false keeps the driver in standby
-  int16_t left;
-  int16_t right;
+  bool enabled;  ///< False keeps the driver in standby.
+  int16_t left;  ///< Left track PWM, -255 to 255. Negative is backward.
+  int16_t right; ///< Right track PWM, same range.
 };
 
-// After power-on and after every stop, drive commands are ignored until a
-// neutral one (both sides 0) arrives. A stream of resent drive commands
-// therefore can't undo a stop: driving again takes a deliberate new command.
+/// Decides what the motors do, from drive commands, stops, time and the battery.
+///
+/// After power-on and after every stop, drive commands are ignored until a
+/// neutral one (both sides 0) arrives. A stream of resent drive commands
+/// therefore can't undo a stop: driving again takes a deliberate new command.
 class SafetySupervisor {
  public:
-  // A drive command, each side -100 to 100 percent of the allowed maximum.
+  /// Asks the robot to drive. The supervisor decides if it does.
+  /// @param leftPercent   Left track, -100 to 100 % of the allowed maximum.
+  ///                      Negative is backward.
+  /// @param rightPercent  Right track, same range.
+  /// @param nowMs         Current time, in ms since power-on. It may wrap around.
+  /// @pre After power-on or a stop, send a neutral command (0, 0) first, or
+  ///      this is ignored.
+  /// @pre Both sides are within -100 to 100: the supervisor doesn't clamp them.
+  /// @req F4, S1, S3, S5
   void drive(int8_t leftPercent, int8_t rightPercent, uint32_t nowMs);
-  // Brakes, and holds the motors stopped until the next neutral command.
+
+  /// Brakes, and holds the motors stopped until the next neutral command.
+  /// It also clears the trim. In standby, the motors keep coasting.
+  /// @req F4, S1
   void stop();
-  // A small correction from heading hold, in tenths of a percent of the
-  // allowed maximum: positive adds to the right track and takes from the
-  // left, which turns the robot left. It changes the output while driving
-  // and nothing else: it isn't a command, so it doesn't refresh the link
-  // timeout (S3), arm the supervisor or outlast a stop.
+
+  /// Sets heading hold's small correction to the tracks.
+  ///
+  /// Positive adds to the right track and takes from the left, which turns
+  /// the robot left. It changes the output while driving and nothing else:
+  /// it isn't a command, so it doesn't refresh the link timeout (S3), arm the
+  /// supervisor or outlast a stop.
+  /// @param permille  Correction, in tenths of a percent of the allowed
+  ///                  maximum. Limited to config::kMaxTrimPermille either way.
   void setTrim(int16_t permille);
 
-  // Call every loop. pwmLimit is the highest PWM allowed (S10), and
-  // driveAllowed is false while the battery is critical (S9).
+  /// Applies the link timeout and the battery cutoff, and works out the
+  /// motor output.
+  /// @param nowMs         Current time, in ms since power-on. It may wrap around.
+  /// @param pwmLimit      Highest PWM allowed, 0 to 255. Higher values count
+  ///                      as 255.
+  /// @param driveAllowed  False while the battery is critical: driving stops.
+  /// @return What to send to the motor driver. Each track is within
+  ///         -pwmLimit to pwmLimit.
+  /// @req S3, S9, S10
+  /// @timing Call once every frame, 10 ms. The link timeout is checked only here.
   MotorOutput update(uint32_t nowMs, uint16_t pwmLimit, bool driveAllowed);
 
+  /// What the supervisor is doing with the motors.
+  /// @return The drive state.
   DriveState state() const { return state_; }
+
+  /// Whether driving stopped because no drive command came in time.
+  /// @return True from the timeout until the next accepted drive command.
+  /// @req S3
   bool linkTimedOut() const { return linkTimedOut_; }
-  // The tracks the latest accepted command asks for, in percent. Zero when
-  // stopped.
+
+  /// The left track the latest accepted command asks for.
+  /// @return -100 to 100 %. Zero when stopped or in standby.
   int8_t commandedLeft() const { return leftPercent_; }
+
+  /// The right track the latest accepted command asks for.
+  /// @return -100 to 100 %. Zero when stopped or in standby.
   int8_t commandedRight() const { return rightPercent_; }
 
  private:

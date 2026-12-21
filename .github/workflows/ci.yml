@@ -77,10 +77,21 @@ jobs:
             build/dongle/dongle.ino.elf
             build/build-report-dongle.json
           if-no-files-found: error
-      - name: Install cppcheck
-        run: sudo apt-get update && sudo apt-get install --yes cppcheck
+      - name: Install cppcheck and Doxygen
+        run: sudo apt-get update && sudo apt-get install --yes cppcheck doxygen
       - name: cppcheck
         run: python3 scripts/dev.py lint
+      - name: Interface comments (decision 0016)
+        run: python3 scripts/dev.py apidocs
+      - name: Keep the interface pages, for the maintainer to read
+        uses: actions/upload-artifact@v7
+        with:
+          name: apidocs-${{ github.sha }}
+          path: build/apidocs/html
+          retention-days: 14
+          if-no-files-found: error
+      - name: Interface comment check, with Doxygen
+        run: python3 -m unittest discover -s scripts/tests -p test_apidocs.py -v
 
   tests:
     name: Unit tests (${{ matrix.os }})

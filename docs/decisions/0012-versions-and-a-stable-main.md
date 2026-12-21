@@ -1,6 +1,6 @@
 # 0012: Versions for units, components and releases, and a stable `main`
 
-**Date:** 2026-11-16. **Status:** accepted. Adds to [0007](0007-testing-releases-and-traceability.md).
+**Date:** 2026-11-16. **Status:** accepted. Adds to [0007](0007-testing-releases-and-traceability.md). Since [0016](0016-interface-comments.md), a change to comments and whitespace alone needs no new unit version.
 
 ## Context
 
