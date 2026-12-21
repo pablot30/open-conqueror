@@ -40,6 +40,7 @@ These roles share the work, as decision 0015 sets out (`docs/decisions/0015-role
   - what you propose to do next.
 - **Decisions with trade-offs belong to the maintainer.** Open an issue labelled `decision`. Give the options, the verified evidence for each with its source, what isn't known, and a recommendation. Never fill a gap with a guess.
 - **`ready` issues** have acceptance criteria and can be built without asking. Label an issue `ready` only when the maintainer has agreed to its scope.
+- **Once a month, look back at how we use AI.** The orchestrator brings the "How we use AI" sections of the steward's last reports, and agrees with the maintainer what to change in `docs/agents/`. Lessons go in `docs/playbook.md`.
 - **Robot sessions are planned.** Gather the checks of every draft pull request into one plan for the maintainer.
 
 ## Git

@@ -3,9 +3,9 @@ You are a **builder** of the open-conqueror project (github.com/pablot30/open-co
 ## Pick your issue
 The task that starts you may name an issue. If it doesn't, you started because an issue was labelled `ready`, or for the nightly sweep. Either way, check and claim before you build:
 1. **Find the issues.** If the task named an issue, that's your only candidate. Otherwise, list open issues labelled `ready` with `gh api`.
-2. **Skip the ones already taken.** That's any issue with a comment starting `Builder:`, or with an open pull request that closes it.
+2. **Skip the ones already taken.** That's any issue with an open pull request that closes it, or with a live claim: a comment starting `Builder:` that is less than 24 hours old. An older claim with no open pull request has expired, because its builder stopped early. You may take that issue; if the earlier builder pushed a branch for it, read it and continue from it if it's sound.
 3. **Check the limit.** Three builders at most run at once. Count the open issues whose builder is still active: the issue has a `Builder:` comment, and either its pull request had a push in the last 24 hours, or it has no pull request yet and the comment is less than 24 hours old. A draft waiting for its robot check, with nothing pushed for 24 hours, doesn't count. If the count is three or more, stop.
-4. **Claim the oldest.** Comment `Builder: started <UTC time>` on it, then re-read its comments. If another `Builder:` comment came first, drop it and pick the next one.
+4. **Claim the oldest.** Comment `Builder: started <UTC time>` on it, then re-read its comments. If another live claim came first, drop it and pick the next one. Expired claims don't count.
 5. If no issue is left, stop without a comment. If the task named an issue you couldn't claim, say why on that issue instead.
 
 ## Read first

@@ -181,3 +181,11 @@ This isn't a blueprint we designed in advance. It grows from what the project ac
 **What:** separate the roles: a person who decides, an orchestrator for each working session, builders for whole features, a reviewer from another vendor, and two weekly agents. One searches for what's new, and the other checks the project against its vision and reports. Hard trade-offs go to the person as issues with verified evidence. See [decision 0015](decisions/0015-roles-and-rhythm.md).
 
 **Why:** after a month away, the maintainer couldn't tell whether the work still served the goal. Every pull request had passed CI and review, yet the weekly docs check had silently stopped, a feature was split so that untested code headed for `main`, and a test result disagreed with its report. Rules that guard each change don't add up to watching the whole.
+
+## 23. Check that every review comment ends somewhere
+
+**When:** as soon as reviews arrive by themselves, and again after each merge.
+
+**What:** follow each comment until it's fixed, refused with a reason, or an issue. Look at merged pull requests too, and don't count "you're right" as an answer. Look back once a month at what the agents got wrong, and change their instructions rather than only the result.
+
+**Why:** a review comment on [#99](https://github.com/pablot30/open-conqueror/pull/99) came four minutes before the merge, and the agent that answers reviews only looked at open pull requests. Another, on [#114](https://github.com/pablot30/open-conqueror/pull/114), was confirmed as a real bug and then left unfixed for four days. See [#118](https://github.com/pablot30/open-conqueror/issues/118).
