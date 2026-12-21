@@ -72,7 +72,8 @@ For the reviewer of a pull request. Flag a change that breaks any of these:
 ### Tests and traceability
 
 - Tests check behaviour, would fail if the code were wrong, and name the requirement IDs they cover.
-- A unit whose code changes gets a new version in its `library.properties` (decision 0012).
+- A unit whose code changes gets a new version in its `library.properties` (decision 0012). A change to comments alone needs none (decision 0016).
+- In the units `dev.py apidocs` lists, interface comments follow `docs/coding.md` and match the code. A missing `@pre` is a finding, since no tool can catch it.
 
 ### Security and privacy
 
