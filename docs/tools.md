@@ -136,6 +136,18 @@ The robot's network is named `ELEGOO-` plus a chip ID, has no password, and give
 
 To go back, forget the `ELEGOO-...` network, and on macOS put Wi-Fi back at the top of the service order if you want it there.
 
+### Keeping every test run
+
+`conq test` writes each run to `build/robot-tests/<time>/`, which nothing keeps. Set `CONQ_ARCHIVE` once, like `CONQ_PORT`, to a folder outside the repo, and `conq test` copies every run there when it ends, as `<time>/`: passed, failed or incomplete, and also after Ctrl+C or an error. It never overwrites: a name that's taken gets `-2`, `-3` and so on. If the copy fails, `conq test` warns and the run stays in `build/`. If `CONQ_ARCHIVE` isn't set, it prints a one-line hint. The readable output names the copy, and `--json` gives it as `archive`. Logs may hold personal data, such as network names, so pick a folder outside the repo that isn't shared.
+
+| | Set it once, for new terminals |
+|---|---|
+| macOS (zsh) | `echo 'export CONQ_ARCHIVE="$HOME/conq-runs"' >> ~/.zshrc` |
+| Linux (bash) | `echo 'export CONQ_ARCHIVE="$HOME/conq-runs"' >> ~/.bashrc` |
+| Windows (PowerShell) | `setx CONQ_ARCHIVE "$env:USERPROFILE\conq-runs"` |
+
+To stop, remove that line from the profile, or on Windows run `reg delete HKCU\Environment /v CONQ_ARCHIVE /f`. The archive folder is yours: delete it when you no longer want the runs.
+
 ## Planned
 
 Nothing yet.

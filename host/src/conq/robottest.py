@@ -23,6 +23,7 @@ advance with --answer, so an agent can run a test after asking the person.
 from __future__ import annotations
 
 import importlib.util
+import shutil
 import sys
 import time
 import traceback
@@ -80,6 +81,30 @@ def relative_path(path: Path, base: Path) -> str:
         return path.resolve().relative_to(base.resolve()).as_posix()
     except ValueError:
         return path.name
+
+
+def archive_run(run_dir: Path, archive: str | None) -> Path | None:
+    """Copies a whole run folder into the archive folder, as archive/<run folder
+    name>, and returns where it went (D8, #111). Returns None if archive is
+    unset or empty. Never overwrites: if that name is taken, it adds -2, -3 and
+    so on. A failed copy raises OSError, and leaves the run folder as it was."""
+    if not archive:
+        return None
+    folder = Path(archive).expanduser()
+    # A copy into the run folder itself would copy its own copy, without end.
+    # samefile also sees through links and case-insensitive file systems.
+    where = folder.resolve()
+    if any(place.exists() and place.samefile(run_dir) for place in (where, *where.parents)):
+        raise OSError(f"{folder} is inside the run folder")
+    folder.mkdir(parents=True, exist_ok=True)
+    for attempt in range(1, 1000):
+        target = folder / (run_dir.name if attempt == 1 else f"{run_dir.name}-{attempt}")
+        try:
+            shutil.copytree(run_dir, target)  # refuses a target that exists
+        except FileExistsError:
+            continue
+        return target
+    raise OSError(f"no free name for {run_dir.name} in {folder}")
 
 
 def find_tests(directory: Path) -> list[Path]:
