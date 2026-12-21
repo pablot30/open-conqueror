@@ -51,7 +51,7 @@ class SafetySupervisor {
   void drive(int8_t leftPercent, int8_t rightPercent, uint32_t nowMs);
 
   /// Brakes, and holds the motors stopped until the next neutral command.
-  /// It also clears the trim.
+  /// It also clears the trim. In standby, the motors keep coasting.
   /// @req F4, S1
   void stop();
 
