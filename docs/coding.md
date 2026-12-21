@@ -35,7 +35,7 @@ Take units, ranges and requirement IDs from the code, the unit's README and [req
 python scripts/dev.py apidocs [--json]
 ```
 
-It runs Doxygen on the listed units' headers and writes pages to `build/apidocs/html/index.html`. It fails on any Doxygen warning, and on any public declaration without a purpose, a function without an `@param` for each input, or one without an `@return` for its result. CI runs it in the firmware job. To install Doxygen, see [tools](tools.md#doxygen-optional).
+It runs Doxygen on the listed units' headers and writes pages to `build/apidocs/html/index.html`. CI keeps them for 14 days as the artifact `apidocs-<commit>` of each run, so they can be read without installing Doxygen. It fails on any Doxygen warning, and on any public declaration without a purpose, a function without an `@param` for each input, or one without an `@return` for its result. CI runs it in the firmware job. To install Doxygen, see [tools](tools.md#doxygen-optional).
 
 No tool can tell whether a comment is true, or whether an `@pre` is missing: the reviewer checks those (`AGENTS.md`, "Code Review Rules").
 
