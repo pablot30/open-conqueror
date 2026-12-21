@@ -74,6 +74,22 @@ class ArchiveRunTests(unittest.TestCase):
             robottest.archive_run(self.run_dir, str(blocker))
         self.assertEqual(len(files(self.run_dir)), 3)
 
+    def test_an_archive_inside_the_run_is_refused(self) -> None:
+        before = files(self.run_dir)
+        for archive in (self.run_dir, self.run_dir / "archive", self.run_dir / "logs" / "deeper",
+                        self.run_dir / "logs" / ".."):
+            with self.subTest(archive=archive.relative_to(self.folder).as_posix()):
+                with self.assertRaisesRegex(OSError, "inside the run folder"):
+                    robottest.archive_run(self.run_dir, str(archive))
+                self.assertEqual(files(self.run_dir), before)
+                self.assertFalse((self.run_dir / "archive").exists())
+                self.assertFalse((self.run_dir / "logs" / "deeper").exists())
+
+    def test_an_archive_beside_the_runs_is_allowed(self) -> None:
+        target = robottest.archive_run(self.run_dir, str(self.run_dir.parent))
+        self.assertEqual(target, self.run_dir.parent / f"{self.run_dir.name}-2")
+        self.assertEqual(files(target), files(self.run_dir))
+
 
 class CliArchiveTests(unittest.TestCase):
     """D8: what `conq test` does with CONQ_ARCHIVE."""
@@ -114,6 +130,12 @@ class CliArchiveTests(unittest.TestCase):
         self.assertIsNone(target)
         self.assertIn("Warning", err)
         self.assertIn("denied", err)
+        self.assertEqual(len(files(self.run_dir)), 3)
+
+    def test_an_archive_inside_the_run_only_warns(self) -> None:
+        target, err = self.archive_with(str(self.run_dir / "archive"))
+        self.assertIsNone(target)
+        self.assertIn("Warning", err)
         self.assertEqual(len(files(self.run_dir)), 3)
 
     def run_conq_test(self, archive: Path, log_dir: Path, run_test) -> tuple[int, str]:

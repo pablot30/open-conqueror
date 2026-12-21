@@ -91,6 +91,11 @@ def archive_run(run_dir: Path, archive: str | None) -> Path | None:
     if not archive:
         return None
     folder = Path(archive).expanduser()
+    # A copy into the run folder itself would copy its own copy, without end.
+    # samefile also sees through links and case-insensitive file systems.
+    where = folder.resolve()
+    if any(place.exists() and place.samefile(run_dir) for place in (where, *where.parents)):
+        raise OSError(f"{folder} is inside the run folder")
     folder.mkdir(parents=True, exist_ok=True)
     for attempt in range(1, 1000):
         target = folder / (run_dir.name if attempt == 1 else f"{run_dir.name}-{attempt}")
