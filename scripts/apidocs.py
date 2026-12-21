@@ -193,7 +193,8 @@ def check(headers: list[Path], out: Path, strip: Path, doxygen: str | None = Non
     proc = subprocess.run([doxygen, str(config)], cwd=out, text=True, capture_output=True, check=False)
     warnings_file = out / "warnings.txt"
     warnings = warnings_file.read_text(encoding="utf-8", errors="replace") if warnings_file.exists() else ""
-    result["problems"] += [line.strip() for line in warnings.splitlines() if line.strip()]
+    # Doxygen may repeat a warning; each counts once.
+    result["problems"] += list(dict.fromkeys(line.strip() for line in warnings.splitlines() if line.strip()))
     if proc.returncode != 0:
         result["problems"].append(f"doxygen failed: {(proc.stderr or proc.stdout).strip()[-500:]}")
         return result
