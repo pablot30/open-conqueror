@@ -9,6 +9,7 @@ Usage:
     python scripts/dev.py upload [--target T] [--port P]  flash a firmware
     python scripts/dev.py trace [--increment N] [--json]  each requirement's tests and latest robot result
     python scripts/dev.py docs [--json]                 check the docs' links, IDs and indexes
+    python scripts/dev.py apidocs [--json]              interface pages for the listed units, and check their comments
 
 Targets: uno, the robot's UNO (Upload-Cam switch on Upload), and dongle, the
 UNO R4 WiFi that links the computer to the robot over Wi-Fi.
@@ -27,7 +28,9 @@ import xml.etree.ElementTree as ElementTree
 from pathlib import Path
 from typing import Any
 
+import apidocs
 import docscheck
+import sourcediff
 import traceability
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -50,6 +53,9 @@ TARGETS: dict[str, dict[str, Any]] = {
 
 def sketch_dir(target: str) -> Path:
     return FIRMWARE / target
+
+# Units whose interface comments follow docs/coding.md, checked by `dev.py apidocs`.
+APIDOCS_UNITS = ("safety",)
 
 # T8: at most 80% of flash, at least 512 bytes of RAM left.
 MAX_FLASH_PERCENT = 80
@@ -140,11 +146,12 @@ def check_names(units: list[dict[str, Any]]) -> list[str]:
     return problems
 
 
-def unbumped_units(units: list[dict[str, Any]], base: str) -> list[str]:
+def unbumped_units(units: list[dict[str, Any]], base: str, root: Path = ROOT) -> list[str]:
     """Units whose code changed since base without a new version (decision 0012).
-    Compares with the working tree, so uncommitted changes count too."""
+    Compares with the working tree, so uncommitted changes count too. A change
+    to comments and whitespace alone needs no new version (decision 0016)."""
     git = require("git")
-    merge_base = subprocess.run([git, "merge-base", base, "HEAD"], cwd=ROOT, text=True,
+    merge_base = subprocess.run([git, "merge-base", base, "HEAD"], cwd=root, text=True,
                                 capture_output=True, check=False)
     if merge_base.returncode != 0:
         return [f"can't compare with {base}: {merge_base.stderr.strip()}"]
@@ -152,11 +159,11 @@ def unbumped_units(units: list[dict[str, Any]], base: str) -> list[str]:
     problems = []
     for unit in units:
         changed = subprocess.run([git, "diff", "--name-only", ref, "--", f"{unit['path']}/src"],
-                                 cwd=ROOT, text=True, capture_output=True, check=False).stdout.strip()
-        if not changed:
+                                 cwd=root, text=True, capture_output=True, check=False).stdout.splitlines()
+        if not any(not comments_only(git, root, ref, path) for path in changed):
             continue
         old = subprocess.run([git, "show", f"{ref}:{unit['path']}/library.properties"],
-                             cwd=ROOT, text=True, capture_output=True, check=False)
+                             cwd=root, text=True, capture_output=True, check=False)
         if old.returncode != 0:
             continue  # a new unit
         old_version = next((line.partition("=")[2].strip() for line in old.stdout.splitlines()
@@ -164,6 +171,21 @@ def unbumped_units(units: list[dict[str, Any]], base: str) -> list[str]:
         if old_version == unit["version"]:
             problems.append(f"{unit['path']}: code changed since {base}, but version is still {old_version}")
     return problems
+
+
+def comments_only(git: str, root: Path, ref: str, path: str) -> bool:
+    """Whether a file's change since ref touches only comments and whitespace.
+    A file added or removed is a change to the code."""
+    old = subprocess.run([git, "show", f"{ref}:{path}"], cwd=root, capture_output=True, check=False)
+    current = root / path
+    if old.returncode != 0 or not current.is_file():
+        return False
+    try:
+        old_text = old.stdout.decode("utf-8").replace("\r\n", "\n")
+        new_text = current.read_bytes().decode("utf-8").replace("\r\n", "\n")
+    except UnicodeDecodeError:
+        return False
+    return sourcediff.same_code(old_text, new_text, path)
 
 
 def units_cmd(args: argparse.Namespace) -> int:
@@ -430,6 +452,20 @@ def docs(args: argparse.Namespace) -> int:
     return emit(result, args.json, docscheck.as_text(result))
 
 
+def apidocs_cmd(args: argparse.Namespace) -> int:
+    units = {u["name"]: u for u in find_units()}
+    unknown = [name for name in APIDOCS_UNITS if name not in units]
+    headers = sorted(path for name in APIDOCS_UNITS if name in units
+                     for path in (ROOT / units[name]["path"] / "src").glob("*.h*")
+                     if path.suffix in apidocs.HEADER_SUFFIXES)
+    result = apidocs.check(headers, BUILD / "apidocs", ROOT)
+    result["units"] = list(APIDOCS_UNITS)
+    if unknown:
+        result["problems"] += [f"no unit called {name}" for name in unknown]
+        result["ok"] = False
+    return emit(result, args.json, apidocs.as_text(result))
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -461,6 +497,9 @@ def main() -> int:
     p = sub.add_parser("docs", help="check the docs' links, requirement IDs and indexes (the script half)")
     p.add_argument("--json", action="store_true", help="print a JSON report")
     p.set_defaults(func=docs)
+    p = sub.add_parser("apidocs", help="interface pages for the listed units, and check their comments")
+    p.add_argument("--json", action="store_true", help="print a JSON report")
+    p.set_defaults(func=apidocs_cmd)
     args = parser.parse_args()
     return args.func(args)
 
