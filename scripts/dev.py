@@ -20,6 +20,7 @@ UNO R4 WiFi that links the computer to the robot over Wi-Fi.
 from __future__ import annotations
 
 import argparse
+import io
 import json
 import shutil
 import subprocess
@@ -433,6 +434,10 @@ def docs(args: argparse.Namespace) -> int:
 
 
 def status(args: argparse.Namespace) -> int:
+    # Titles from GitHub may hold characters that Windows' code page lacks, such
+    # as emoji: show those as \U0001f916 rather than lose the whole report.
+    if isinstance(sys.stdout, io.TextIOWrapper):
+        sys.stdout.reconfigure(errors="backslashreplace")
     result = project_status.collect(ROOT)
     return emit(result, args.json, project_status.as_text(result))
 

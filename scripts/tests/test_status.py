@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import argparse
+import io
 import sys
 import tempfile
 import unittest
@@ -11,6 +13,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+import dev  # noqa: E402
 import status  # noqa: E402
 
 CODEX = status.CODEX
@@ -125,6 +128,21 @@ class StatusTests(unittest.TestCase):
                 mock.patch.object(status.subprocess, "run", run):
             pages = status.gh_fetch("repos/x/pulls")
         self.assertEqual(pages, [{"number": 7, "title": "caf\u00e9 \u201dquoted\u201d"}])
+
+    def test_an_emoji_title_prints_on_a_windows_code_page(self) -> None:
+        result = status.collect(self.repo(), lambda path: None, today=date(2026, 12, 17))
+        result.update(github=True, pull_requests=[
+            {"number": 7, "title": "Robot \U0001f916 caf\u00e9", "draft": False, "author": "a", "codex_unanswered": 0}])
+        captured = io.BytesIO()
+        stdout = io.TextIOWrapper(captured, encoding="cp1252")
+        with mock.patch.object(dev.project_status, "collect", return_value=result), \
+                mock.patch.object(sys, "stdout", stdout):
+            code = dev.status(argparse.Namespace(json=False))
+            stdout.flush()
+        self.assertEqual(code, 0)
+        text = captured.getvalue().decode("cp1252")
+        self.assertIn("#7 Robot \\U0001f916 caf\u00e9", text)
+        self.assertIn("2026-11-20, 27 days ago", text)
 
 
 if __name__ == "__main__":
