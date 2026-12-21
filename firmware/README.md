@@ -93,6 +93,8 @@ conq version                  # firmware version and commit
 conq status                   # latest telemetry
 conq drive f 30 0.5           # forward at 30% for half a second, then stop
 conq stop
+conq camera left 30 up 20     # camera 30° left and 20° up from straight ahead, seen from behind
+conq camera centre            # straight ahead; also right, down, or precise angles: conq camera 90 90
 conq shell                    # interactive prompt, for people
 conq test --list              # the robot tests in tests/robot/
 conq test                     # run them all; logs and a report go to build/robot-tests/
