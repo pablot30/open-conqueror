@@ -9,7 +9,7 @@ The firmware is built from self-contained **units**, grouped in the four layers 
 | Folder | Contents |
 |---|---|
 | `uno/uno.ino` | Connects the units. No logic of its own beyond that |
-| `uno/services/` | `safety` (the only code that decides what the motors do), `motion` (heading hold), `battery`, `link` (the protocol), `scheduler` (the 10 ms frame), `diagnostics` (monitors, events, signal status) |
+| `uno/services/` | `safety` (the only code that decides what the motors do), `motion` (heading hold, and moves by angle and time), `battery`, `link` (the protocol), `scheduler` (the 10 ms frame), `diagnostics` (monitors, events, signal status) |
 | `uno/devices/` | `button` (MODE button debouncing), `gyro` (turn rate and heading), `servos` (camera pan and tilt), `led` (the status LED), `ultrasonic` (distance, timed without blocking), `ir` (the remote: decoder, key table, arrow driving) |
 | `uno/hal/` | `board`: the motor driver, battery divider and MODE button pins. `pinchange`: the one pin-change interrupt that the ultrasonic echo and the IR receiver share. Device units keep their own hardware code in files ending in `_hw.cpp`, which only build for the board |
 | `uno/modes/` | Arrives in increment 3, with the modes |
@@ -35,7 +35,7 @@ CI builds the same image on every pull request and keeps it, with the build repo
 
 ## Protocol
 
-This is protocol version 8. Messages are short text inside braces, at 9600 baud. That's what the stock camera firmware's bridge forwards, so the same messages work over Wi-Fi: over the robot's own network since 2026-11-18, and before that through the [Wi-Fi dongle](dongle/README.md), now parked. The firmware ignores anything outside braces.
+This is protocol version 9. Messages are short text inside braces, at 9600 baud. That's what the stock camera firmware's bridge forwards, so the same messages work over Wi-Fi: over the robot's own network since 2026-11-18, and before that through the [Wi-Fi dongle](dongle/README.md), now parked. The firmware ignores anything outside braces.
 
 **From the computer:**
 
@@ -48,6 +48,7 @@ This is protocol version 8. Messages are short text inside braces, at 9600 baud.
 | `{V}` | Ask for the version |
 | `{P,pan,tilt}` | Point the camera: pan and tilt, each 0 to 180 degrees, 90 is the centre. The camera turns at 100 degrees a second, and the servos are released 0.5 s after they arrive |
 | `{P,pan,tilt,speed}` | The same, at `speed` degrees a second, 0 to 999. 0 means as fast as possible (the servos jump). Added in protocol 4 |
+| `{M,id,kind,value,speed}` | A move (F19), added in protocol 9. `id`: 1 to 255. `kind` 1 turns on the spot: `value` in degrees, -720 to 720 and not 0, positive left (counterclockwise seen from above); `speed` the fastest turn rate, 10 to 180 degrees a second. `kind` 2 drives straight: `value` in tenths of a second, 1 to 100; `speed` -100 to 100 percent and not 0, negative backward. Anything else gets `{E,1}`. Send `{D,0,0}` first, as for driving, then resend the same message at least every 200 ms while the move runs: the same id keeps it alive, and without it the robot stops after 300 ms (S3). A new id starts a new move; the id of the move that just ended is ignored, so use a new id for each move. A drive message, from the computer or the IR remote, ends a running move |
 
 **From the robot:**
 
@@ -58,13 +59,14 @@ This is protocol version 8. Messages are short text inside braces, at 9600 baud.
 | `{H,skipped,frame,bstat,e0,e1,...}` | Health, once a second. `skipped`: frames skipped since power-on. `frame`: the longest frame's work since the last health message, in µs (T2). `bstat`: the battery reading's signal status: 0 valid, 1 init, 2 substitute, 3 error, 4 not available. Then each diagnostic event's state, in the order of `EventId` in [diagnostics.h](uno/services/diagnostics/src/diagnostics.h): 0 not tested, 1 prefailed, 2 failed, 3 prepassed, 4 passed. Events today: battery sensor, frame overrun, link timeout, gyro comms, ultrasonic echo |
 | `{G,heading,rate,gstat,dist,dstat,hold,corr}` | Sensors, 4 times a second. `heading`: 0 to 35999 hundredths of a degree since power-on, positive counterclockwise seen from above. `rate`: hundredths of a degree per second. `gstat`: the gyro's signal status, *init* until it has calibrated. `dist`: the ultrasonic distance in millimetres, meaningful only when `dstat` is 0 (valid); the last valid distance when 2 (substitute), and 0 otherwise. `dstat`: its signal status. `hold`: heading hold: 0 off (not a straight run), 1 holding, 2 holding on a substitute gyro reading, 3 no gyro, so no correction. `corr`: its correction in tenths of a percent, positive turning left. Protocols 3 and 4 had the first three fields, protocol 5 the first five |
 | `{K,address,command,kind}` | An IR remote event. `kind` 0: a key's code (`address` is the frame's first two bytes, `command` its third), 1: that key's repeat code, sent once per hold, 2: a burst of pulses that couldn't be read (`address` is the pulse count), 3: the held key stopped sending codes and the robot stopped |
+| `{R,id,result,turned}` | A move ended, sent once. `result`: 1 done, 2 stuck (a turn that didn't turn at full power, S7), 3 stopped (a stop, the link timeout, the battery, no neutral first, or a drive message took over), 4 no gyro, 5 timed out (a turn takes at most 10 s). `turned`: hundredths of a degree since the move began, positive left. A move that ends by itself brakes and holds the stop, so the next move or drive needs `{D,0,0}` first. Added in protocol 9 |
 | `{E,1}` | A message wasn't understood |
 
-**Link budget.** At 9600 baud the link carries about 960 bytes a second, and the robot's messages should use at most half, so the Wi-Fi bridge, which runs at the same speed, keeps headroom. Since protocol 8 the slow-changing fields (longest frame time, battery status) are in the once-a-second health message, telemetry's `ms` wraps at 65536, and the sensor message comes 4 times a second. Typical use, from the message lengths seen on the robot: about 38%. With every field at its widest at once and two IR codes a second: about 51%, which needs a broken battery reading (5-digit millivolts) to happen; with a working one, about 48%.
+**Link budget.** At 9600 baud the link carries about 960 bytes a second, and the robot's messages should use at most half, so the Wi-Fi bridge, which runs at the same speed, keeps headroom. Since protocol 8 the slow-changing fields (longest frame time, battery status) are in the once-a-second health message, telemetry's `ms` wraps at 65536, and the sensor message comes 4 times a second. The move result is at most 17 bytes, once a move. Typical use, from the message lengths seen on the robot: about 38%. With every field at its widest at once and two IR codes a second: about 51%, which needs a broken battery reading (5-digit millivolts) to happen; with a working one, about 48%.
 
 ## How it runs
 
-The firmware does its work in **frames of 10 ms** (T1), timed by `micros()`. Each frame reads the link, the IR remote and the MODE button, reads the gyro, works out heading hold's correction, updates the safety supervisor and the motors, and reports to diagnostics. The battery is sampled every 2nd frame, telemetry goes out every 10th and health every 100th. If a frame's work takes longer than 5 ms (T2), the `frame overrun` event fails; if the firmware falls a whole frame behind, the missed frames are skipped and counted, not run late in a burst.
+The firmware does its work in **frames of 10 ms** (T1), timed by `micros()`. Each frame reads the link, the IR remote and the MODE button, reads the gyro, runs a move if there is one, works out heading hold's correction, updates the safety supervisor and the motors, and reports to diagnostics. The battery is sampled every 2nd frame, telemetry goes out every 10th and health every 100th. If a frame's work takes longer than 5 ms (T2), the `frame overrun` event fails; if the firmware falls a whole frame behind, the missed frames are skipped and counted, not run late in a burst.
 
 ## What's linked in
 
@@ -74,11 +76,12 @@ Our code is Apache-2.0. The firmware image also contains the Arduino AVR core, i
 
 | Requirement | How |
 |---|---|
-| S1 | `{S}` or the MODE button brakes both tracks. The stop holds until a neutral `{D,0,0}`, so drive messages the computer keeps resending can't restart the robot |
+| S1 | `{S}` or the MODE button brakes both tracks. The stop holds until a neutral `{D,0,0}`, so drive and move messages the computer keeps resending can't restart the robot. A move asks the supervisor for tracks only while it is already driving, so a move can't stand in for the neutral |
 | S2 | OK on the IR remote brakes both tracks through the safety supervisor, and the stop holds like any other |
-| S3 | Drive commands expire after 300 ms. Heading hold's correction is not a command and doesn't keep them alive |
+| S3 | Drive commands expire after 300 ms. A move counts from its last resend, so it stops 300 ms after the computer goes quiet. Heading hold's correction is not a command and doesn't keep them alive |
 | S4 | A 250 ms watchdog resets the UNO if the loop hangs, and the driver's pull-downs keep the motors off through a reset |
 | S5 | The driver stays in standby from power-on until a neutral `{D,0,0}` and then a drive command. If the UNO resets mid-drive, resent drive messages don't restart the motors |
+| S7 | A turn that doesn't turn at a quarter of the rate it aims for, at full power, for 1 s, stops and reports *stuck*. Straight drives don't check progress yet |
 | S9 | Under 7.0 V it reports a low battery. Under 6.4 V it brakes and won't drive until the battery is back above 6.8 V. The reading is filtered over about 0.3 s |
 | S10 | PWM is limited so the motors' average voltage stays at or below 6 V |
 
@@ -92,6 +95,8 @@ The battery reading has no correction, and needs none: against a multimeter on 2
 conq version                  # firmware version and commit
 conq status                   # latest telemetry
 conq drive f 30 0.5           # forward at 30% for half a second, then stop
+conq turn 90                  # turn 90 degrees left with the gyro; -90 turns right; --rate 45 for slower
+conq straight 30 2            # straight forward at 30% for 2 s, held straight by the gyro
 conq stop
 conq shell                    # interactive prompt, for people
 conq test --list              # the robot tests in tests/robot/
