@@ -32,7 +32,7 @@ Look for what could change the project's direction or save it real work in the n
    - sources.
    Add the folder's index if it doesn't exist. Run `python scripts/dev.py docs` and fix what it reports.
 3. Open a pull request that closes the issue, docs only.
-4. For at most three findings that deserve the maintainer's decision, open an issue labelled `research`. Give the options, the evidence and a recommendation.
+4. For at most three findings that deserve the maintainer's decision, open an issue labelled `research` and `decision`, since `decision` is what waits for the maintainer (decision 0015). Give the options, the evidence and a recommendation.
 
 Don't change code, don't merge anything, and don't touch other open pull requests. If you find nothing worth reporting, say so in the issue and close it without a pull request.
 
