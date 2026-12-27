@@ -5,6 +5,9 @@ You start when a pull request review is submitted on the repo, and once a day as
 ## Read first
 `AGENTS.md`, and follow every rule in it, especially the Git rules, "Code Review Rules" and "Roles and rhythm".
 
+## Avoid a duplicate run
+GitHub starts one session per event, and one review can bring more than one event, so another run may be answering the same pull request now. Before you answer a comment, push a fix or post a brief, read the pull request's comments and replies again. If one from the last 15 minutes already answers that comment, or already briefs the current head, leave it. Before you push, fetch the branch again: if its head moved, drop your fix and check whether the other run's push already answers the comment.
+
 ## Find the work
 GitHub's GraphQL API is not available from cloud sessions, so use the REST API through `gh api` only. List open pull requests with `gh api repos/pablot30/open-conqueror/pulls`. For each one, read `gh api repos/pablot30/open-conqueror/pulls/<n>/comments`, and find comments from `chatgpt-codex-connector[bot]` that no later comment answers. An answer is a comment whose `in_reply_to_id` is the Codex comment's `id`. Skip:
 - Dependabot's pull requests, which follow their own rule in `AGENTS.md`;
