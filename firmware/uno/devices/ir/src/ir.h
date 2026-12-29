@@ -70,7 +70,7 @@ struct IrCode {
 // last is the end burst, which may be missing) and a repeat code 3 (or 2).
 IrCode decodeNec(const uint16_t* widthsUs, uint8_t count);
 
-// The keys the firmware knows about. Mode keys wait for increment 3.
+// The keys the firmware knows about. 2 and 3 wait for their modes.
 enum class Key : uint8_t {
   kNone = 0,
   kUp,
@@ -78,6 +78,7 @@ enum class Key : uint8_t {
   kLeft,
   kRight,
   kOk,
+  kOne,  // line tracking
   kCount
 };
 
@@ -99,6 +100,7 @@ enum class RemoteAction : uint8_t {
   kNone,
   kDrive,  // follow left and right; newPress says it's a deliberate new command
   kStop,   // brake, through the safety supervisor
+  kStartLine,  // start line tracking (F6)
 };
 
 struct RemoteRequest {
@@ -128,6 +130,8 @@ class RemoteDriver {
   bool holding_ = false;
   Key held_ = Key::kNone;
   uint32_t lastCodeMs_ = 0U;
+  bool oneSeen_ = false;
+  uint32_t lastOneMs_ = 0U;
 };
 
 namespace ir_hw {

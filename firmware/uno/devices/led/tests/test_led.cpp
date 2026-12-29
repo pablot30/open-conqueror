@@ -45,6 +45,11 @@ void drivingAndOff() {
   CHECK(off.red == 0U && off.green == 0U && off.blue == 0U);
 }
 
+void lineTrackingIsGreen() {  // F6
+  const Rgb c = oc::ledColor(LedMode::kLineTracking, 1234U);
+  CHECK(c.red == 0U && c.green == kMax / 2U && c.blue == 0U);
+}
+
 }  // namespace
 
 void runUnitTests() {
@@ -53,4 +58,5 @@ void runUnitTests() {
   criticalFlashesFaster();
   neverBrighterThanTheLimit();
   drivingAndOff();
+  lineTrackingIsGreen();
 }
