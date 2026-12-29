@@ -1,6 +1,6 @@
 # line
 
-**Layer:** devices. **Version:** in `library.properties`. **Not tested on the robot yet.**
+**Layer:** devices. **Version:** in `library.properties`. **Tested on the robot** on 2026-12-29, on the kit's printed mat: with its calibration sweep, the floor read 40 to 47 and the line 772 to 826 (left, middle and right sensors, of 1023), and the stored calibration was the same after a power cycle (T5). Not tested on a second floor yet.
 
 The three line sensors (left A2, middle A1, right A0). Reads them, gives each its own calibration, says where a dark line is, and keeps the calibration in EEPROM.
 

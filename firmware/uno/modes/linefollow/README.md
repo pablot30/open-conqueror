@@ -1,6 +1,6 @@
 # linefollow
 
-**Layer:** modes. **Version:** in `library.properties`. **Not tested on the robot yet:** every gain and limit comes from the simulated robot in the unit tests.
+**Layer:** modes. **Version:** in `library.properties`. **Tested on the robot** on 2026-12-29, on the kit's printed mat at 35% speed, over Wi-Fi: 3 laps of about 19.7 s without a search, 1.9 mm from the line (rms) on straights and 5.1 mm on curves. A curve needs that offset, because the robot steers in proportion to its position. It also searched both ways and stopped at the end of the line, stopped 0.25 s after the computer went quiet, and started with key 1 and stopped with OK and with MODE. The gains and limits come from the simulated robot in the unit tests and needed no change. Not tested on a second floor yet (F6).
 
 Line tracking. The robot stands still for a second, turns 60 degrees each way to calibrate the line sensors, returns to the line and follows it. When it loses the line, it searches 100 degrees towards the side where it last saw it, then 100 degrees the other way, then stops.
 
