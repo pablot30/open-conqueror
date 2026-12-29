@@ -18,4 +18,5 @@ Short records of why we chose things, so nobody has to guess later. Add a new fi
 | [0012](0012-versions-and-a-stable-main.md) | Versions for units, components and releases, and a stable `main` | Accepted |
 | [0013](0013-review-by-the-other-vendor.md) | Every pull request is reviewed by the other vendor's model | Accepted, PR size guideline dropped by 0015 |
 | [0014](0014-our-own-modes.md) | Our own modes, with the stock robot as a starting point | Accepted |
-| [0015](0015-roles-and-rhythm.md) | Roles and a weekly rhythm for working with AI agents | Accepted |
+| [0015](0015-roles-and-rhythm.md) | Roles and a weekly rhythm for working with AI agents | Accepted, rhythm replaced by 0016 |
+| [0016](0016-a-lighter-rhythm.md) | A lighter rhythm for the scheduled agents | Accepted |
