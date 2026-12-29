@@ -32,8 +32,9 @@ namespace {
 // 7 adds the heading hold's state and correction to the sensor message;
 // 8 moves the longest frame time and the battery status from telemetry to
 // the health message, wraps telemetry's ms at 65536 and sends the sensor
-// message 4 times a second instead of 5, to keep the link under half full.
-const int32_t kProtocolVersion = 8;
+// message 4 times a second instead of 5, to keep the link under half full;
+// 9 adds moves: the move message from the computer and the result message.
+const int32_t kProtocolVersion = 9;
 
 // Periodic work, in frames of 10 ms. Phases keep messages apart.
 const uint32_t kBatteryEveryFrames = 2U;     // 20 ms
@@ -62,6 +63,17 @@ oc::Ranger ranger;
 oc::RemoteDriver remote;
 oc::HeadingHold headingHold;
 oc::HoldOutput holdOutput = {0, oc::HoldState::kOff};
+oc::Mover mover;
+
+// A move's result waits here until the transmit buffer has room for it, so
+// it is never lost to a full buffer and the frame never waits (T2).
+struct MoveReport {
+  bool pending;
+  uint8_t id;
+  oc::MoveResult result;
+  int32_t turnedCdeg;
+};
+MoveReport moveReport = {false, 0U, oc::MoveResult::kNone, 0};
 
 bool gyroReady = false;
 uint16_t irWidths[oc::kIrMaxPulses];
@@ -74,15 +86,17 @@ oc::Rgb ledShown = {1U, 1U, 1U};  // not a real colour, so the first update is s
 oc::MotorOutput lastOutput = {false, 0, 0};
 
 // Sends a message only if it fits in the transmit buffer, so a frame never
-// waits on the serial port (T2).
-void send(const oc::MessageWriter& message) {
+// waits on the serial port (T2). Returns whether it was sent.
+bool send(const oc::MessageWriter& message) {
   const uint8_t length = message.length();
   // One more byte for the newline, which makes the output readable in a
   // serial monitor. Parsers ignore it, because it's outside the braces.
   if ((length > 0U) && (Serial.availableForWrite() > static_cast<int>(length))) {
     Serial.write(message.data(), length);
     Serial.write('\n');
+    return true;
   }
+  return false;
 }
 
 void sendVersion() {
@@ -169,6 +183,7 @@ void applyRemote(const oc::RemoteRequest& request, uint32_t nowMs) {
   if (request.action == oc::RemoteAction::kStop) {
     safety.stop();
   } else if (request.action == oc::RemoteAction::kDrive) {
+    mover.cancel();  // the remote takes over from a running move
     if (request.newPress) {
       safety.drive(0, 0, nowMs);
     }
@@ -218,7 +233,11 @@ void updateIr(uint32_t nowMs) {
 void handle(const oc::Command& command, uint32_t nowMs) {
   switch (command.type) {
     case oc::CommandType::kDrive:
+      mover.cancel();  // a drive command takes over from a running move
       safety.drive(command.left, command.right, nowMs);
+      break;
+    case oc::CommandType::kMove:
+      mover.request(command.move, nowMs);  // a new move, or a resend that keeps it alive (S3)
       break;
     case oc::CommandType::kStop:
       safety.stop();
@@ -301,15 +320,58 @@ void updateUltrasonic(uint32_t nowMs) {
                                    lastValidDistanceMm, oc::config::kUltrasonicSafeMm);
 }
 
+// The gyro's status for heading hold and moves: an error while the
+// diagnostics table switches heading hold off.
+oc::SignalStatus gyroStatusForMotion() {
+  if (diagnostics.inhibited(oc::kInhibitHeadingHold)) {
+    return oc::SignalStatus::kError;
+  }
+  return gyroStatus();
+}
+
+// {R,id,result,turned}: once, when a move ends. result is a MoveResult;
+// turned is in hundredths of a degree since the move began, positive left.
+void sendMoveReport() {
+  if (!moveReport.pending) {
+    return;
+  }
+  oc::MessageWriter message('R');
+  message.field(static_cast<int32_t>(moveReport.id));
+  message.field(static_cast<int32_t>(moveReport.result));
+  message.field(moveReport.turnedCdeg);
+  message.finish();
+  if (send(message)) {
+    moveReport.pending = false;
+  }  // otherwise it tries again next frame
+}
+
+// Moves (F19): a running move asks the safety supervisor for tracks, or for
+// a stop when it ends. The supervisor decides, as for every other command.
+void updateMover(uint32_t nowMs) {
+  oc::MoveInput input;
+  input.nowMs = nowMs;
+  input.driving = (safety.state() == oc::DriveState::kDriving);
+  input.headingCdeg = gyro.headingCdeg();
+  input.rateCdps = gyro.rateCdps();
+  input.gyro = gyroStatusForMotion();
+  const oc::MoveStep step = mover.update(input);
+  if (step.drive) {
+    safety.drive(step.left, step.right, step.commandMs);
+  }
+  if (step.stop) {
+    safety.stop();
+  }
+  if (step.result != oc::MoveResult::kNone) {
+    moveReport = {true, mover.id(), step.result, mover.turnedCdeg()};
+  }
+}
+
 // Heading hold (F1): while the robot is told to drive straight, asks the
 // safety supervisor for a small correction. The gyro counts only while its
 // signal is valid, or briefly a substitute, and not at all while the
 // diagnostics table switches heading hold off.
 void updateHeadingHold() {
-  oc::SignalStatus status = gyroStatus();
-  if (diagnostics.inhibited(oc::kInhibitHeadingHold)) {
-    status = oc::SignalStatus::kError;
-  }
+  const oc::SignalStatus status = gyroStatusForMotion();
   oc::HoldInput input;
   input.driving = (safety.state() == oc::DriveState::kDriving);
   input.left = safety.commandedLeft();
@@ -375,9 +437,10 @@ void runFrame(uint32_t frames, uint32_t nowMs) {
 
   const bool driveAllowed = (battery.level() != oc::BatteryLevel::kCritical) &&
                             !diagnostics.inhibited(oc::kInhibitDrive);
-  // The gyro and heading hold come before the supervisor sets the motors, so
-  // a correction applies in the frame it was worked out in.
+  // The gyro, a move and heading hold come before the supervisor sets the
+  // motors, so what they ask for applies in the frame it was worked out in.
   updateGyro(frames);
+  updateMover(nowMs);
   updateHeadingHold();
   lastOutput = safety.update(nowMs, battery.pwmLimit(), driveAllowed);
   oc::board::setMotors(lastOutput.enabled, lastOutput.left, lastOutput.right);
@@ -398,6 +461,7 @@ void runFrame(uint32_t frames, uint32_t nowMs) {
   if (oc::every(frames, kSensorsEveryFrames, kSensorsPhase)) {
     sendSensors();
   }
+  sendMoveReport();
 }
 
 }  // namespace
