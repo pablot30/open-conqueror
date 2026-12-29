@@ -22,7 +22,7 @@ Each increment runs on the robot before the next one starts. A requirement joins
 |---|---|---|
 | **1. Walking skeleton** | F2, F3, F4, S1, S3, S4, S5, S9, S10, T2, T8, D4, D6 | Driving without the gyro, over USB. S1 from the computer tool and the MODE button. Pull requests, CI, unit tests, cppcheck |
 | 2. Sensors and status | F1, F5, F10, F13, F14, F15, S2, T1, T3, T4, T6 | Gyro, LED, servos, ultrasonic, IR remote |
-| 3. Modes | F19, F6, F7, F8, F9, F20, F21, S6, S7, S8, T5 | Moves by angle and time first, then line tracking, obstacle avoidance, follow and MODE button cycling, then the self-check and the scan |
+| 3. Modes | F19, F6, F7, F8, F9, F20, F21, S6, S7, S8, T5 | Moves by angle and time first, then line tracking, obstacle avoidance, follow, with the MODE button as a stop only, then the self-check and the scan |
 | 4. Wi-Fi and tools | F11, D1, D7, D8, D9, T7 | Through the stock camera bridge. Plot recordings with existing tools first |
 | Every increment | D5, Q2, Q4, Q6 | In a light form: unit tests and CI on three systems, no new cppcheck findings, merges through pull requests, and requirement IDs in tests and commits |
 | Later | D2, D3, D10, D11, D12, D13, D14, D15, D16, Q1, Q3, Q5, S11, S12, F12, F16, F17, F18 | Each comes back when we need it: wireless updates and security with our camera firmware in stage 3 (F12, F16 to F18), the MISRA mapping and coverage gates once the code settles, description files once the protocol settles |
@@ -54,7 +54,7 @@ Each requirement is in exactly one row. `python scripts/dev.py trace --increment
 
 | ID | Requirement | Stage | How we check |
 |---|---|---|---|
-| F9 | **MODE button** cycles through line tracking, obstacle avoidance, follow and standby | 2 | Press it on the robot |
+| F9 | **MODE button** only stops the robot, whatever it's doing (S1), and never starts a mode, so it stays usable as an emergency stop. Modes start from the IR remote (F10) or the computer tool (F11). This is the rule for now, and can be revisited | 2 | Press it in every mode, and with the robot stopped |
 | F10 | **IR remote:** arrows drive, OK stops, and 1 to 3 select modes | 2 | Use each key |
 | F11 | **Computer tool:** driving, mode selection, camera pan and tilt, LED brightness, and live sensor readings | 2 | Use each function |
 | F12 | **Web control page:** eight-direction driving, mode buttons, live video, resolution, camera pan and tilt, LED brightness | 3 | Use each function from a phone and a computer |
