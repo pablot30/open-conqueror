@@ -13,7 +13,7 @@ Facts about the stock robot, in our own words. They come from ELEGOO's schematic
 | Motion sensing | GY-521 module (MPU6050) |
 | Distance | Ultrasonic sensor, fixed to the front, so it looks sideways only when the robot turns ([seen on our robot](https://github.com/pablot30/open-conqueror/issues/93)) |
 | Camera mount | Pan and tilt with two SG90 servos, carrying the camera ([seen on our robot](https://github.com/pablot30/open-conqueror/issues/93)) |
-| Line sensing | Three-channel ITR20001 module |
+| Line sensing | Three-channel ITR20001 module. Sensors about 13 mm apart (measured on our robot by the maintainer, 2026-12-29) and 6 to 6.5 cm ahead of the middle of the tracks on the ground (read off a photo with a ruler) |
 | Other | One WS2812 LED, MODE button, IR receiver and remote, Upload-Cam switch |
 | Battery | Lithium pack with an on/off switch and USB charging. Retailer listings give 7.4 V nominal, a 7.2 to 8.4 V range and about 2 hours of line tracking, which fits the stock firmware's thresholds and suggests 2S Li-ion. Capacity isn't published |
 

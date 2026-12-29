@@ -12,6 +12,8 @@
 #include <gyro.h>
 #include <ir.h>
 #include <led.h>
+#include <line.h>
+#include <linefollow.h>
 #include <link.h>
 #include <motion.h>
 #include <pinchange.h>
@@ -33,8 +35,9 @@ namespace {
 // 8 moves the longest frame time and the battery status from telemetry to
 // the health message, wraps telemetry's ms at 65536 and sends the sensor
 // message 4 times a second instead of 5, to keep the link under half full;
-// 9 adds moves: the move message from the computer and the result message.
-const int32_t kProtocolVersion = 9;
+// 9 adds moves: the move message from the computer and the result message;
+// 10 adds line tracking: its messages, and fewer of the others while it runs.
+const int32_t kProtocolVersion = 10;
 
 // Periodic work, in frames of 10 ms. Phases keep messages apart.
 const uint32_t kBatteryEveryFrames = 2U;     // 20 ms
@@ -43,12 +46,21 @@ const uint32_t kHealthEveryFrames = 100U;    // 1 s
 const uint32_t kHealthPhase = 5U;            // between two telemetry messages
 const uint32_t kSensorsEveryFrames = 25U;    // 250 ms: 4 a second
 const uint32_t kSensorsPhase = 7U;           // never in the same frame as telemetry or health
+// While tracking a line, the line message goes out 10 times a second, so
+// telemetry and sensors make room for it (link budget in firmware/README.md).
+const uint32_t kLineEveryFrames = 10U;       // 100 ms
+const uint32_t kLinePhase = 3U;
+const uint32_t kLineTelemetryEveryFrames = 20U;  // 200 ms
+const uint32_t kLineSensorsEveryFrames = 100U;   // 1 s
 const uint32_t kLedEveryFrames = 2U;         // 50 updates a second
 const uint32_t kLedPhase = 1U;
 const uint32_t kGyroRetryFrames = 100U;      // try to wake a missing gyro once a second
 
 // MODE button debounce time.
 const uint32_t kModeButtonDebounceMs = 30U;
+// After any stop, the MODE button starts nothing for this long, so a second,
+// hurried press doesn't set the robot off again.
+const uint32_t kModeStartAfterStopMs = 1500U;
 
 oc::FrameClock frameClock;
 oc::Stopwatch frameWork;
@@ -64,6 +76,10 @@ oc::RemoteDriver remote;
 oc::HeadingHold headingHold;
 oc::HoldOutput holdOutput = {0, oc::HoldState::kOff};
 oc::Mover mover;
+oc::LineFollower lineFollower;
+oc::LineCalibration lineCalibration = {{0U, 0U, 0U}, {0U, 0U, 0U}};  // the stored one (T5)
+bool lineCalibrated = false;
+uint32_t lastDrivingMs = 0U;
 
 // A move's result waits here until the transmit buffer has room for it, so
 // it is never lost to a full buffer and the frame never waits (T2).
@@ -74,6 +90,14 @@ struct MoveReport {
   int32_t turnedCdeg;
 };
 MoveReport moveReport = {false, 0U, oc::MoveResult::kNone, 0};
+
+struct LineReport {
+  bool pending;
+  uint8_t id;
+  oc::LineResult result;
+};
+LineReport lineReport = {false, 0U, oc::LineResult::kNone};
+bool calibrationWanted = false;  // {C} came, or a sweep finished
 
 bool gyroReady = false;
 uint16_t irWidths[oc::kIrMaxPulses];
@@ -184,6 +208,7 @@ void applyRemote(const oc::RemoteRequest& request, uint32_t nowMs) {
     safety.stop();
   } else if (request.action == oc::RemoteAction::kDrive) {
     mover.cancel();  // the remote takes over from a running move
+    lineFollower.cancel();
     if (request.newPress) {
       safety.drive(0, 0, nowMs);
     }
@@ -234,10 +259,21 @@ void handle(const oc::Command& command, uint32_t nowMs) {
   switch (command.type) {
     case oc::CommandType::kDrive:
       mover.cancel();  // a drive command takes over from a running move
+      lineFollower.cancel();
       safety.drive(command.left, command.right, nowMs);
       break;
     case oc::CommandType::kMove:
-      mover.request(command.move, nowMs);  // a new move, or a resend that keeps it alive (S3)
+      if (!lineFollower.active()) {
+        mover.request(command.move, nowMs);  // a new move, or a resend that keeps it alive (S3)
+      }
+      break;
+    case oc::CommandType::kLine:
+      if (!mover.active()) {
+        lineFollower.request(command.lineId, command.lineSpeed, nowMs);  // a new run, or a resend (S3)
+      }
+      break;
+    case oc::CommandType::kCalibration:
+      calibrationWanted = true;
       break;
     case oc::CommandType::kStop:
       safety.stop();
@@ -366,6 +402,110 @@ void updateMover(uint32_t nowMs) {
   }
 }
 
+// {L,seq,phase,rate,left,middle,right}: 10 a second while tracking a line.
+// seq counts the messages modulo 100, so the 100 ms steps can be told apart
+// when the Wi-Fi delivers them in bunches. rate is the gyro's, in degrees a
+// second. The rest is how dark each sensor sees, in percent.
+void sendLine(uint32_t frames) {
+  const oc::LinePosition& position = lineFollower.position();
+  oc::MessageWriter message('L');
+  message.field(static_cast<int32_t>((frames / kLineEveryFrames) % 100U));
+  message.field(static_cast<int32_t>(lineFollower.phase()));
+  message.field(gyro.rateCdps() / 100);
+  for (uint8_t dark : position.dark) {
+    message.field(static_cast<int32_t>(dark));
+  }
+  message.finish();
+  send(message);
+}
+
+// {F,id,result}: once, when line tracking ends. result is a LineResult.
+void sendLineReport() {
+  if (!lineReport.pending) {
+    return;
+  }
+  oc::MessageWriter message('F');
+  message.field(static_cast<int32_t>(lineReport.id));
+  message.field(static_cast<int32_t>(lineReport.result));
+  message.finish();
+  if (send(message)) {
+    lineReport.pending = false;
+  }
+}
+
+// {C,stored,floor x3,line x3,now x3}: the stored calibration and the three
+// readings now, each left, middle, right (T5). stored is 0 if there's none.
+void sendCalibration() {
+  if (!calibrationWanted) {
+    return;
+  }
+  const oc::LineReadings now = oc::line_hw::read();
+  oc::MessageWriter message('C');
+  message.field(static_cast<int32_t>(lineCalibrated ? 1 : 0));
+  for (uint16_t value : lineCalibration.floor) {
+    message.field(static_cast<int32_t>(value));
+  }
+  for (uint16_t value : lineCalibration.line) {
+    message.field(static_cast<int32_t>(value));
+  }
+  for (uint16_t value : now.raw) {
+    message.field(static_cast<int32_t>(value));
+  }
+  message.finish();
+  if (send(message)) {
+    calibrationWanted = false;
+  }
+}
+
+// Line tracking (F6). Like a move, it asks the safety supervisor for tracks
+// or a stop.
+void updateLineFollower(uint32_t nowMs) {
+  if (lineFollower.active()) {
+    oc::LineInput input;
+    input.nowMs = nowMs;
+    input.driving = (safety.state() == oc::DriveState::kDriving);
+    input.headingCdeg = gyro.headingCdeg();
+    input.rateCdps = gyro.rateCdps();
+    input.gyro = gyroStatusForMotion();
+    input.readings = oc::line_hw::read();
+    const oc::LineStep step = lineFollower.update(input);
+    if (step.drive) {
+      safety.drive(step.left, step.right, step.commandMs);
+    }
+    if (step.stop) {
+      safety.stop();
+    }
+    if (step.calibrated) {
+      lineCalibration = lineFollower.calibration();
+      lineCalibrated = true;
+      oc::line_hw::store(lineCalibration);
+      calibrationWanted = true;
+    }
+    if (step.result != oc::LineResult::kNone) {
+      lineReport = {true, lineFollower.id(), step.result};
+    }
+  }
+  oc::line_hw::update();
+}
+
+// The MODE button (F9, S1): stops whatever moves. On a robot that has stood
+// still for a moment, it starts line tracking, the only mode so far.
+void updateModeButton(uint32_t nowMs) {
+  const bool driving = (safety.state() == oc::DriveState::kDriving);
+  if (driving) {
+    lastDrivingMs = nowMs;
+  }
+  if (!modeButton.update(oc::board::modeButtonPressed(), nowMs)) {
+    return;
+  }
+  const bool startsLine = !driving && ((nowMs - lastDrivingMs) >= kModeStartAfterStopMs);
+  safety.stop();  // S1, and S6: a mode starts from a stop
+  if (startsLine) {
+    safety.drive(0, 0, nowMs);  // the press is the deliberate command that S5 asks for
+    lineFollower.startLocal(oc::config::kLineDefaultSpeedPercent, nowMs);
+  }
+}
+
 // Heading hold (F1): while the robot is told to drive straight, asks the
 // safety supervisor for a small correction. The gyro counts only while its
 // signal is valid, or briefly a substitute, and not at all while the
@@ -373,7 +513,8 @@ void updateMover(uint32_t nowMs) {
 void updateHeadingHold() {
   const oc::SignalStatus status = gyroStatusForMotion();
   oc::HoldInput input;
-  input.driving = (safety.state() == oc::DriveState::kDriving);
+  // Not while tracking a line, which steers with its own controller.
+  input.driving = (safety.state() == oc::DriveState::kDriving) && !lineFollower.active();
   input.left = safety.commandedLeft();
   input.right = safety.commandedRight();
   input.headingCdeg = gyro.headingCdeg();
@@ -388,6 +529,9 @@ oc::LedMode ledMode() {
   }
   if (battery.level() == oc::BatteryLevel::kLow) {
     return oc::LedMode::kBatteryLow;
+  }
+  if (lineFollower.active()) {
+    return oc::LedMode::kLineTracking;
   }
   if (safety.state() == oc::DriveState::kDriving) {
     return oc::LedMode::kDriving;
@@ -425,9 +569,7 @@ void runFrame(uint32_t frames, uint32_t nowMs) {
 
   updateIr(nowMs);
 
-  if (modeButton.update(oc::board::modeButtonPressed(), nowMs)) {
-    safety.stop();  // S1
-  }
+  updateModeButton(nowMs);
 
   if (oc::every(frames, kBatteryEveryFrames, 0U)) {
     const uint16_t adc = oc::board::readBatteryAdc();
@@ -441,6 +583,7 @@ void runFrame(uint32_t frames, uint32_t nowMs) {
   // motors, so what they ask for applies in the frame it was worked out in.
   updateGyro(frames);
   updateMover(nowMs);
+  updateLineFollower(nowMs);
   updateHeadingHold();
   lastOutput = safety.update(nowMs, battery.pwmLimit(), driveAllowed);
   oc::board::setMotors(lastOutput.enabled, lastOutput.left, lastOutput.right);
@@ -452,16 +595,22 @@ void runFrame(uint32_t frames, uint32_t nowMs) {
     updateLed(nowMs);
   }
 
-  if (oc::every(frames, kTelemetryEveryFrames, 0U)) {
+  const bool line = lineFollower.active();
+  if (oc::every(frames, line ? kLineTelemetryEveryFrames : kTelemetryEveryFrames, 0U)) {
     sendTelemetry(nowMs);
   }
   if (oc::every(frames, kHealthEveryFrames, kHealthPhase)) {
     sendHealth();
   }
-  if (oc::every(frames, kSensorsEveryFrames, kSensorsPhase)) {
+  if (oc::every(frames, line ? kLineSensorsEveryFrames : kSensorsEveryFrames, kSensorsPhase)) {
     sendSensors();
   }
+  if (line && oc::every(frames, kLineEveryFrames, kLinePhase)) {
+    sendLine(frames);
+  }
   sendMoveReport();
+  sendLineReport();
+  sendCalibration();
 }
 
 }  // namespace
@@ -476,6 +625,7 @@ void setup() {
   gyroReady = oc::gyro_hw::begin();  // F13: calibration runs in the first frames
   oc::ultrasonic_hw::begin();
   oc::ir_hw::begin();
+  lineCalibrated = oc::line_hw::load(lineCalibration);
   sendVersion();
   wdt_enable(WDTO_250MS);  // S4
 }

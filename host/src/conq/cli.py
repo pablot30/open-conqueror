@@ -192,6 +192,41 @@ def cmd_straight(args: argparse.Namespace) -> int:
                        f"Straight {way} at {abs(args.percent)}% for {args.seconds:g} s")
 
 
+def cmd_line(args: argparse.Namespace) -> int:
+    protocol.line_message(1, args.speed)  # a bad speed fails before connecting
+    if args.seconds <= 0:
+        raise ValueError("the time to follow the line must be above 0")
+    robot = connect(args)
+    try:
+        robot.wait_for_gyro()
+        since = robot.now()
+        result = robot.follow_line(args.speed, args.seconds)
+        time.sleep(0.3)  # the last messages
+        samples = [s for _, s in robot.line_samples(since)]
+        calibration = next((protocol.parse_calibration(protocol.parse_message(m.body)[1])
+                            for m in reversed(robot.received(since, "C"))), None)
+    finally:
+        robot.close()
+    following = sum(1 for s in samples if s.phase == protocol.LINE_FOLLOWING)
+    data = {"ok": result is None and following > 0, "command": {"speed": args.speed, "seconds": args.seconds},
+            "result": result.result_name if result else "ran for the whole time",
+            "following_s": round(following / 10, 1),
+            "calibration": calibration.to_dict() if calibration else None, "link": robot.link_summary()}
+    text = (f"Line tracking at {args.speed}%: {data['result']}. Following for about {data['following_s']} s."
+            + (f"\n{calibration.describe()}" if calibration else ""))
+    return output(args, data, text + link_note(robot))
+
+
+def cmd_calibration(args: argparse.Namespace) -> int:
+    robot = connect(args)
+    try:
+        calibration = robot.calibration()
+    finally:
+        robot.close()
+    data = {"ok": calibration is not None, "calibration": calibration.to_dict() if calibration else None}
+    return output(args, data, calibration.describe() if calibration else f"No answer from {robot.port}.")
+
+
 def camera_wait(pan: int, tilt: int, speed: int | None) -> float:
     """Seconds to stay connected: a move from the centre at this speed, plus the settle time."""
     if speed == 0:
@@ -501,6 +536,14 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("percent", type=int, help="-100 to 100, not 0; negative is backward")
     p.add_argument("seconds", type=float, help="0.1 to 10")
     p.set_defaults(func=cmd_straight)
+    p = sub.add_parser("line", parents=[common],
+                       help="calibrate over the line under the robot, then follow it for a time")
+    p.add_argument("seconds", type=float, help="how long to run, with the 6 s or so that calibrating takes")
+    p.add_argument("--speed", type=int, default=protocol.LINE_DEFAULT_SPEED, metavar="PERCENT",
+                   help=f"15 to 60 (default {protocol.LINE_DEFAULT_SPEED})")
+    p.set_defaults(func=cmd_line)
+    sub.add_parser("calibration", parents=[common],
+                   help="the line sensors' stored calibration and their readings now").set_defaults(func=cmd_calibration)
     p = sub.add_parser("ir", parents=[common], help="the IR remote: record its key codes, or listen")
     p.add_argument("action", choices=["record", "listen"])
     p.add_argument("--keys", nargs="*", help="keys to record (default: up down left right ok 1 to 6)")

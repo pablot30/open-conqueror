@@ -1,0 +1,21 @@
+# line
+
+**Layer:** devices. **Version:** in `library.properties`. **Not tested on the robot yet.**
+
+The three line sensors (left A2, middle A1, right A0). Reads them, gives each its own calibration, says where a dark line is, and keeps the calibration in EEPROM.
+
+| | |
+|---|---|
+| **Requirements** | F6 (follow a dark line), T5 (a calibration for each sensor, stored on the robot) |
+| **Interface** | `LineSweep::add()` collects each sensor's lowest and highest reading; `lineCalibrationValid()`; `locateLine()` returns a `LinePosition`; `line_hw::read()`, `load()`, `store()`, and `update()` once a frame |
+| **Unit tests** | `tests/test_line.cpp`. Files ending in `_hw.cpp` use the hardware and only build for the board |
+| **Monitors** | None yet. A sensor without at least 150 counts between floor and line fails the calibration |
+
+## How it works
+
+- **Darkness.** Each reading becomes 0 to 100% between that sensor's own floor and line. On our robot the right sensor reads about 100 counts low on every surface ([measured](../../../../docs/notebook/2026-11-06-first-sensor-readings.md)), and this removes it.
+- **Position.** The average of the three places, weighted by darkness, in tenths of a millimetre, positive to the robot's left. The sensors are about 13 mm apart (measured by the maintainer on 2026-12-29).
+- **All dark** means no floor, or a line across the path. The caller decides by how long it lasts.
+- **Storage.** 14 bytes at the start of EEPROM: a layout version, six values and a CRC-8. A byte takes 3.4 ms to write, so `update()` starts at most one a frame (T2). If power goes during the write, the CRC rejects the record.
+
+Test this unit on its own with `python scripts/dev.py test line`.

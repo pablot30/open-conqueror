@@ -159,6 +159,17 @@ void writesExtremeNumbers() {
   CHECK(std::strcmp(message.data(), "{X,2147483647,-2147483648}") == 0);
 }
 
+void parsesLineTracking() {  // F6
+  const oc::Command line = oc::parseMessage("L,200,35");
+  CHECK(line.type == CommandType::kLine && line.lineId == 200U && line.lineSpeed == 35U);
+  const char* bad[] = {"L", "L,1", "L,0,35", "L,256,35", "L,1,14", "L,1,61", "L,1,-35", "L,1,35,1", "L,1,35x"};
+  for (const char* body : bad) {
+    CHECK(oc::parseMessage(body).type == CommandType::kInvalid);
+  }
+  CHECK(oc::parseMessage("C").type == CommandType::kCalibration);  // T5
+  CHECK(oc::parseMessage("C,1").type == CommandType::kInvalid);
+}
+
 void refusesOverflow() {
   oc::MessageWriter message('X');
   for (int i = 0; i < 20; ++i) {
@@ -183,5 +194,6 @@ void runUnitTests() {
   overlongMessageIsInvalid();
   writesTelemetry();
   writesExtremeNumbers();
+  parsesLineTracking();
   refusesOverflow();
 }
