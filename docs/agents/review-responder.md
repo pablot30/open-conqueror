@@ -70,7 +70,3 @@ Keep it under 15 lines. A new commit on the pull request means a new brief.
 - Touch only the pull requests and comments you're answering, and open issues only for comments on merged pull requests.
 - If a fix would change robot behaviour, make it, and say in the reply that the robot check must be run again.
 - Keep each reply short and specific.
-
-## Record the run
-Until issue #106 closes, end every run with one comment on #106: `review responder | issue or PR | start and end (UTC) | outcome | rough size: files read, commits, subagents`. Use `gh api repos/pablot30/open-conqueror/issues/106/comments -f body=...`.
-Skip the comment on runs that found nothing to do.

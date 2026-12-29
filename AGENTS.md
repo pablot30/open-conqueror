@@ -4,7 +4,7 @@ Open-source software for the ELEGOO Conqueror tank, rebuilt from scratch through
 
 ## Current stage
 
-Stage 2, after increment 2. Increment 1, the walking skeleton, passed its robot tests on 2026-11-12, and increment 2, sensors and status, on 2026-11-20 (`docs/test-reports/`). In increment 2, T3 passed by judgement and was reassessed as passed on 2026-12-17, once it was relaxed to 2 cm or 2%; F15 and S4's watchdog reset aren't covered yet. The architecture is agreed (`docs/architecture.md`, decision 0008), and the repo matches it. Next is increment 3, the modes. We build in small increments that each run on the robot, and add tools and process only when an increment needs them. See `docs/decisions/0006-walking-skeleton-first.md` and the build order in `docs/requirements.md`.
+Stage 2, in increment 3. Increment 1, the walking skeleton, passed its robot tests on 2026-11-12, and increment 2, sensors and status, on 2026-11-20 (`docs/test-reports/`). In increment 2, T3 passed by judgement and was reassessed as passed on 2026-12-17, once it was relaxed to 2 cm or 2%; F15 and S4's watchdog reset aren't covered yet. The architecture is agreed (`docs/architecture.md`, decision 0008), and the repo matches it. Increment 3, the modes, is under way: moves by angle and line tracking passed their robot checks on 2026-12-29. We build in small increments that each run on the robot, and add tools and process only when an increment needs them. See `docs/decisions/0006-walking-skeleton-first.md` and the build order in `docs/requirements.md`.
 
 ## Rules
 
@@ -24,23 +24,23 @@ Stage 2, after increment 2. Increment 1, the walking skeleton, passed its robot 
 
 ## Roles and rhythm
 
-These roles share the work, as decision 0015 sets out (`docs/decisions/0015-roles-and-rhythm.md`). The scheduled agents' instructions are in `docs/agents/`. The orchestrator's routines are Claude Code skills in `.claude/skills/`: `session-start`, `make-ready`, `robot-session` and `docs-check`. A `SessionStart` hook in `.claude/settings.json` runs `python scripts/dev.py status`, so each session starts with the facts. Agents without skills read the same files as plain instructions.
+These roles share the work, as decisions 0015 and 0016 set out (`docs/decisions/0015-roles-and-rhythm.md`, `docs/decisions/0016-a-lighter-rhythm.md`). The scheduled agents' instructions are in `docs/agents/`. The orchestrator's routines are Claude Code skills in `.claude/skills/`: `session-start`, `make-ready`, `robot-session` and `docs-check`. A `SessionStart` hook in `.claude/settings.json` runs `python scripts/dev.py status`, so each session starts with the facts. Agents without skills read the same files as plain instructions.
 - the **maintainer**, who decides;
 - the **orchestrator**, the interactive session;
 - the **steward**, on Sundays;
-- the **researcher**, on Saturdays;
+- the **researcher**, when a "Research request:" issue is open;
 - **builders**, which take `ready` issues;
 - a **review responder**, which answers Codex's review comments.
 
 - **Start each interactive session with a status brief,** before other work. Cover:
   - what reached `main` since the last session;
-  - the latest steward and research reports;
+  - the latest steward report, and any new research;
   - open `decision` issues;
   - draft pull requests waiting for a robot check;
   - what you propose to do next.
 - **Decisions with trade-offs belong to the maintainer.** Open an issue labelled `decision`. Give the options, the verified evidence for each with its source, what isn't known, and a recommendation. Never fill a gap with a guess.
 - **`ready` issues** have acceptance criteria and can be built without asking. Label an issue `ready` only when the maintainer has agreed to its scope.
-- **Once a month, look back at how we use AI.** The orchestrator brings the "How we use AI" sections of the steward's last reports, and agrees with the maintainer what to change in `docs/agents/`. Lessons go in `docs/playbook.md`.
+- **Once a month, look back at how we use AI.** The orchestrator brings what went wrong in the steward's last reports, and agrees with the maintainer what to change in `docs/agents/`. Lessons go in `docs/playbook.md`.
 - **Robot sessions are planned.** Gather the checks of every draft pull request into one plan for the maintainer.
 
 ## Git

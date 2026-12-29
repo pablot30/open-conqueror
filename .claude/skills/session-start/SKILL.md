@@ -6,7 +6,7 @@ description: Brief the maintainer at the start of a work session on open-conquer
 The SessionStart hook has already put `python scripts/dev.py status` in your context. Run it again if it's missing or old.
 
 1. **Look at what changed since the last session:**
-   - pull requests merged, and agent runs (comments on #106 while it's open, and `Builder:` comments);
+   - pull requests merged, and builds started (`Builder:` comments);
    - the steward's newest "Week" tab in the status doc (https://claude.ai/artifact/E9ZhHmofn3eX9ioJcswSUb);
    - research reports in `docs/research/weekly/`.
 2. **Check what needs the maintainer:**
