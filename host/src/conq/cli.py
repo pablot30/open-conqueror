@@ -152,16 +152,98 @@ def camera_wait(pan: int, tilt: int, speed: int | None) -> float:
     return max(abs(pan - 90), abs(tilt - 90)) / dps + 0.7
 
 
+# Named directions are positions measured from the centre, seen from behind the
+# robot (#23). Each word moves one axis away from 90 by this sign.
+CAMERA_CENTRE = 90
+CAMERA_DEFAULT_DEGREES = 45
+CAMERA_MAX_DEGREES = 90
+# Pan: left is above 90, confirmed on the robot on 2026-11-20 (tests/robot/camera.py).
+CAMERA_PAN_LEFT_SIGN = 1
+# Tilt: which way is up is NOT verified on a robot yet. The robot check of #23
+# confirms it; if up turns out to be above 90, change this one constant to 1.
+CAMERA_TILT_UP_SIGN = -1
+CAMERA_WORDS = {
+    "left": ("pan", CAMERA_PAN_LEFT_SIGN),
+    "right": ("pan", -CAMERA_PAN_LEFT_SIGN),
+    "up": ("tilt", CAMERA_TILT_UP_SIGN),
+    "down": ("tilt", -CAMERA_TILT_UP_SIGN),
+}
+
+
+def _is_number(text: str) -> bool:
+    return text.lstrip("+-").isdigit()
+
+
+def camera_target(words: list[str]) -> tuple[int, int, list[dict[str, Any]]]:
+    """Pan and tilt for `conq camera`'s words, and the words as asked.
+
+    Either PAN TILT as two angles, `centre`, or up to one pan word (left, right)
+    and one tilt word (up, down), each with optional DEGREES from the centre.
+    An axis not named goes to the centre. Raises ValueError for anything else.
+    """
+    words = [w.lower() for w in words]
+    if words and _is_number(words[0]):
+        if len(words) != 2 or not _is_number(words[1]):
+            raise ValueError("give two angles, PAN TILT, such as: conq camera 90 90")
+        pan, tilt = int(words[0]), int(words[1])
+        for value in (pan, tilt):
+            if not 0 <= value <= 180:
+                raise ValueError("camera angles are 0 to 180 degrees")
+        return pan, tilt, []
+    if words == ["centre"]:
+        return CAMERA_CENTRE, CAMERA_CENTRE, [{"word": "centre", "degrees": 0}]
+    angles = {"pan": CAMERA_CENTRE, "tilt": CAMERA_CENTRE}
+    asked: list[dict[str, Any]] = []
+    named: dict[str, str] = {}
+    i = 0
+    while i < len(words):
+        word = words[i]
+        if word == "centre":
+            raise ValueError("centre stands alone: conq camera centre")
+        if word not in CAMERA_WORDS:
+            raise ValueError(f"unknown camera word {word!r}: use centre, left, right, up or down, "
+                             "or two angles PAN TILT")
+        axis, sign = CAMERA_WORDS[word]
+        if axis in named:
+            raise ValueError(f"{named[axis]} and {word} both move the {axis}: give one {axis} word")
+        named[axis] = word
+        degrees = CAMERA_DEFAULT_DEGREES
+        if i + 1 < len(words) and _is_number(words[i + 1]):
+            degrees = int(words[i + 1])
+            i += 1
+            if not 0 <= degrees <= CAMERA_MAX_DEGREES:
+                raise ValueError(f"{word} takes 0 to {CAMERA_MAX_DEGREES} degrees from the centre, "
+                                 f"not {degrees}")
+        angles[axis] = CAMERA_CENTRE + sign * degrees
+        asked.append({"word": word, "degrees": degrees})
+        i += 1
+    if not asked:
+        raise ValueError("say where to point the camera, such as: conq camera centre")
+    return angles["pan"], angles["tilt"], asked
+
+
+def camera_words(pan: int, tilt: int) -> str:
+    """Where the camera points, in words and degrees from the centre, seen from behind the robot."""
+    parts = []
+    for axis, angle in (("pan", pan), ("tilt", tilt)):
+        offset = angle - CAMERA_CENTRE
+        if offset:
+            word = next(w for w, (a, sign) in CAMERA_WORDS.items() if a == axis and sign * offset > 0)
+            parts.append(f"{word} {abs(offset)}°")
+    return ", ".join(parts) or "straight ahead"
+
+
 def cmd_camera(args: argparse.Namespace) -> int:
-    message = protocol.camera_message(args.pan, args.tilt, args.speed)
+    pan, tilt, asked = camera_target(args.where)
+    message = protocol.camera_message(pan, tilt, args.speed)
     robot = connect(args)
     try:
         robot.send(message)
-        time.sleep(camera_wait(args.pan, args.tilt, args.speed))  # the servos move, then settle
+        time.sleep(camera_wait(pan, tilt, args.speed))  # the servos move, then settle
     finally:
         robot.close()
-    return output(args, {"ok": True, "pan": args.pan, "tilt": args.tilt, "speed": args.speed},
-                  f"Camera sent to pan {args.pan}, tilt {args.tilt}.")
+    return output(args, {"ok": True, "words": asked, "pan": pan, "tilt": tilt, "speed": args.speed},
+                  f"Camera points {camera_words(pan, tilt)} (pan {pan}, tilt {tilt}).")
 
 
 def cmd_ir(args: argparse.Namespace) -> int:
@@ -277,6 +359,21 @@ def cmd_test(args: argparse.Namespace) -> int:
 
 # --- Arguments --------------------------------------------------------------
 
+CAMERA_HELP = """\
+Directions are seen from behind the robot, looking where it looks. They are
+positions measured from the centre, not steps from where the camera is now:
+the robot doesn't report where the camera points.
+
+  conq camera centre            straight ahead (pan 90, tilt 90)
+  conq camera left              45 degrees left of centre; tilt goes to the centre
+  conq camera right 30          30 degrees right of centre
+  conq camera up 20             20 degrees up; pan goes to the centre
+  conq camera left 30 up 20     one pan word and one tilt word together
+  conq camera 120 70            precise angles: PAN TILT, each 0 to 180, 90 is the centre
+
+DEGREES is 0 to 90 from the centre (default 45). An axis you don't name goes
+to the centre. --speed works with every form."""
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="conq", description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -305,9 +402,14 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--seconds", type=float, default=10.0, help="how long to listen (default 10)")
     p.set_defaults(func=cmd_ir)
     sub.add_parser("stop", parents=[common], help="brake both tracks").set_defaults(func=cmd_stop)
-    p = sub.add_parser("camera", parents=[common], help="point the camera; 90 90 is the centre")
-    p.add_argument("pan", type=int, help="0 to 180 degrees")
-    p.add_argument("tilt", type=int, help="0 to 180 degrees")
+    p = sub.add_parser(
+        "camera", parents=[common], help="point the camera: centre, left, right, up, down, or PAN TILT",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        description="Point the camera on its pan-tilt mount.\n"
+                    "Pan turns the camera left and right; tilt nods it up and down.",
+        epilog=CAMERA_HELP)
+    p.add_argument("where", nargs="+", metavar="WHERE",
+                   help="centre; or left|right and up|down, each with optional DEGREES; or PAN TILT")
     p.add_argument("--speed", type=int, metavar="DPS",
                    help="degrees a second, 0 to 999; 0 is as fast as possible (default 100)")
     p.set_defaults(func=cmd_camera)
