@@ -1,5 +1,6 @@
 """D8: the computer records logs. `conq test` copies every run to the folder
-named by CONQ_ARCHIVE, so runs are kept outside the repo (#111)."""
+named in conq.local.ini or by CONQ_ARCHIVE, so runs are kept outside the repo
+(#111)."""
 
 import io
 import json
@@ -92,13 +93,18 @@ class ArchiveRunTests(unittest.TestCase):
 
 
 class CliArchiveTests(unittest.TestCase):
-    """D8: what `conq test` does with CONQ_ARCHIVE."""
+    """D8: what `conq test` does with CONQ_ARCHIVE and conq.local.ini."""
 
     def setUp(self) -> None:
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.folder = Path(temp.name)
         self.run_dir = make_run(self.folder)
+        # Never this computer's own settings: these tests mustn't write into a real archive.
+        self.config = self.folder / "conq.local.ini"
+        patch = mock.patch.object(cli, "local_config", return_value=self.config)
+        patch.start()
+        self.addCleanup(patch.stop)
 
     def archive_with(self, value: str | None) -> tuple[Path | None, str]:
         env = {k: v for k, v in os.environ.items() if k != "CONQ_ARCHIVE"}
@@ -123,6 +129,42 @@ class CliArchiveTests(unittest.TestCase):
         target, err = self.archive_with(str(self.folder / "archive"))
         self.assertEqual(target, self.folder / "archive" / self.run_dir.name)
         self.assertEqual(err, "")
+
+    def test_the_settings_file_names_the_folder(self) -> None:
+        full = self.folder / "full 100%"
+        for value in (str(full), "beside/archive"):
+            for encoding in ("utf-8", "utf-8-sig"):  # Windows Notepad may add a byte order mark
+                with self.subTest(value=value, encoding=encoding):
+                    self.config.write_text(f"[conq]\narchive = {value}\n", encoding=encoding)
+                    target, err = self.archive_with(None)
+                    self.assertEqual(err, "")
+                    self.assertEqual(target.parent, self.folder / value)
+                    self.assertEqual(files(target), files(self.run_dir))
+
+    def test_the_variable_wins_over_the_settings_file(self) -> None:
+        self.config.write_text("[conq]\narchive = from-file\n", encoding="utf-8")
+        target, _ = self.archive_with(str(self.folder / "from-variable"))
+        self.assertEqual(target.parent, self.folder / "from-variable")
+        self.assertFalse((self.folder / "from-file").exists())
+
+    def test_a_settings_file_without_an_archive_only_prints_the_hint(self) -> None:
+        for text in ("", "[conq]\n", "[conq]\narchive =\n", "[other]\narchive = x\n"):
+            with self.subTest(text=text):
+                self.config.write_text(text, encoding="utf-8")
+                target, err = self.archive_with(None)
+                self.assertIsNone(target)
+                self.assertIn("conq.local.ini", err)
+
+    def test_a_broken_settings_file_only_warns(self) -> None:
+        for content in (b"archive = x\n", b"[conq]\narchive = \xff\n"):
+            with self.subTest(content=content):
+                self.config.write_bytes(content)
+                target, err = self.archive_with(None)
+                self.assertIsNone(target)
+                self.assertIn("Warning: could not read conq.local.ini", err)
+
+    def test_git_ignores_the_settings_file(self) -> None:
+        self.assertIn("conq.local.ini", (ROOT / ".gitignore").read_text(encoding="utf-8").splitlines())
 
     def test_a_failed_copy_only_warns(self) -> None:
         with mock.patch.object(robottest.shutil, "copytree", side_effect=PermissionError("denied")):

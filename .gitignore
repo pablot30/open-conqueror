@@ -12,6 +12,9 @@ desktop.ini
 CLAUDE.local.md
 .claude/settings.local.json
 
+# Each computer's own conq settings
+conq.local.ini
+
 # Build output
 build/
 
