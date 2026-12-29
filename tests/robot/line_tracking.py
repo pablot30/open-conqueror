@@ -19,8 +19,8 @@ BRIEF = """The tracks move, in three parts, about 5 minutes in all. MODE stops i
    cm in front of the robot. The robot follows the line onto the sheet, turns
    up to 100 degrees each way to look for it, and must stop.
 3. Remote: press 1 to start line tracking and OK to stop it. Then the same
-   again, with the MODE button as the stop. These runs don't need the Wi-Fi,
-   so losing it doesn't stop them.
+   again, with the MODE button as the stop. These runs need no computer, but
+   if a connected one drops off the Wi-Fi, the camera board stops the robot.
 
 Skip parts 2 and 3 with --answer sheet=no and --answer remote=no. For T5,
 run `conq calibration`, switch the robot off and on, and run it again."""
