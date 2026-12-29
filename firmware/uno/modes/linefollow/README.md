@@ -7,7 +7,7 @@ Line tracking. The robot stands still for a second, turns 60 degrees each way to
 | | |
 |---|---|
 | **Requirements** | F6, T5 (calibrates each sensor), S1 and S5 (never releases a stop), S3 (a run from the computer expires like a drive command), S6 (starts from a stop), S7 (reports *stuck*), A5 (gyro status) |
-| **Interface** | `LineFollower::request(id, speed, nowMs)` from the computer, `startLocal(speed, nowMs)` from the MODE button, `cancel()`, and `update(LineInput)`, which returns a `LineStep`: tracks to ask the supervisor for, or a stop, and the `LineResult` when it ends |
+| **Interface** | `LineFollower::request(id, speed, nowMs)` from the computer, `startLocal(speed, nowMs)` from key 1 on the IR remote, `cancel()`, and `update(LineInput)`, which returns a `LineStep`: tracks to ask the supervisor for, or a stop, and the `LineResult` when it ends |
 | **Unit tests** | `tests/test_linefollow.cpp`: a simulated tank and sensors on a copy of the ELEGOO mat, a square corner, a line that ends and a blank floor, with the real `line` and `safety` units |
 | **Robot test** | `tests/robot/line_tracking.py` |
 

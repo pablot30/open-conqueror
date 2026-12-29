@@ -101,7 +101,7 @@ class LineFollower {
   // the id that just ended is ignored, as for moves. The supervisor must
   // already be driving, which takes a deliberate neutral (S1).
   void request(uint8_t id, uint8_t speedPercent, uint32_t nowMs);
-  // From the robot itself, such as the MODE button: runs without a computer.
+  // From the robot itself, such as key 1 on the remote: runs without a computer.
   void startLocal(uint8_t speedPercent, uint32_t nowMs);
   void cancel();
   LineStep update(const LineInput& input);

@@ -310,7 +310,7 @@ void stopsWhenTheComputerGoesQuiet() {  // S3
   }
 }
 
-void runsWithoutAComputerWhenStartedOnTheRobot() {  // F9
+void runsWithoutAComputerWhenStartedOnTheRobot() {  // F10
   World world;
   world.resend = false;
   world.safety.drive(0, 0, world.nowMs);

@@ -58,9 +58,6 @@ const uint32_t kGyroRetryFrames = 100U;      // try to wake a missing gyro once 
 
 // MODE button debounce time.
 const uint32_t kModeButtonDebounceMs = 30U;
-// After any stop, the MODE button starts nothing for this long, so a second,
-// hurried press doesn't set the robot off again.
-const uint32_t kModeStartAfterStopMs = 1500U;
 
 oc::FrameClock frameClock;
 oc::Stopwatch frameWork;
@@ -79,7 +76,6 @@ oc::Mover mover;
 oc::LineFollower lineFollower;
 oc::LineCalibration lineCalibration = {{0U, 0U, 0U}, {0U, 0U, 0U}};  // the stored one (T5)
 bool lineCalibrated = false;
-uint32_t lastDrivingMs = 0U;
 
 // A move's result waits here until the transmit buffer has room for it, so
 // it is never lost to a full buffer and the frame never waits (T2).
@@ -213,6 +209,13 @@ void applyRemote(const oc::RemoteRequest& request, uint32_t nowMs) {
       safety.drive(0, 0, nowMs);
     }
     safety.drive(request.left, request.right, nowMs);
+  } else if (request.action == oc::RemoteAction::kStartLine) {
+    if (!lineFollower.active()) {
+      mover.cancel();
+      safety.stop();              // S6: a mode starts from a stop
+      safety.drive(0, 0, nowMs);  // the key is the deliberate command that S5 asks for
+      lineFollower.startLocal(oc::config::kLineDefaultSpeedPercent, nowMs);
+    }
   } else {
     // Nothing to do.
   }
@@ -488,24 +491,6 @@ void updateLineFollower(uint32_t nowMs) {
   oc::line_hw::update();
 }
 
-// The MODE button (F9, S1): stops whatever moves. On a robot that has stood
-// still for a moment, it starts line tracking, the only mode so far.
-void updateModeButton(uint32_t nowMs) {
-  const bool driving = (safety.state() == oc::DriveState::kDriving);
-  if (driving) {
-    lastDrivingMs = nowMs;
-  }
-  if (!modeButton.update(oc::board::modeButtonPressed(), nowMs)) {
-    return;
-  }
-  const bool startsLine = !driving && ((nowMs - lastDrivingMs) >= kModeStartAfterStopMs);
-  safety.stop();  // S1, and S6: a mode starts from a stop
-  if (startsLine) {
-    safety.drive(0, 0, nowMs);  // the press is the deliberate command that S5 asks for
-    lineFollower.startLocal(oc::config::kLineDefaultSpeedPercent, nowMs);
-  }
-}
-
 // Heading hold (F1): while the robot is told to drive straight, asks the
 // safety supervisor for a small correction. The gyro counts only while its
 // signal is valid, or briefly a substitute, and not at all while the
@@ -569,7 +554,9 @@ void runFrame(uint32_t frames, uint32_t nowMs) {
 
   updateIr(nowMs);
 
-  updateModeButton(nowMs);
+  if (modeButton.update(oc::board::modeButtonPressed(), nowMs)) {
+    safety.stop();  // S1. The button only ever stops the robot
+  }
 
   if (oc::every(frames, kBatteryEveryFrames, 0U)) {
     const uint16_t adc = oc::board::readBatteryAdc();

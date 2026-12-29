@@ -1,6 +1,6 @@
-"""Line tracking: the robot calibrates over the line, follows it for laps, stops when the computer goes quiet, searches both ways when the line is gone, and starts and stops with the MODE button."""
+"""Line tracking: the robot calibrates over the line, follows it for laps, stops when the computer goes quiet, searches both ways when the line is gone, and starts from the IR remote."""
 
-REQUIREMENTS = ["F6", "F9", "T5", "S1", "S3"]
+REQUIREMENTS = ["F6", "F10", "T5", "S1", "S2", "S3"]
 MOVES = True
 SETUP = """No USB cable: flash the robot first, then set the Upload-Cam switch to
 Cam and connect over the robot's own Wi-Fi (--port tcp:192.168.4.1), after
@@ -9,7 +9,7 @@ The ELEGOO mat, or a loop of dark tape about 2 cm wide, flat on a hard floor
 with its edges taped down. Put the robot on a straight part of the line,
 facing along it, with the middle sensor over the line. Have a blank sheet of
 A4 paper or larger, the colour of the floor, for part 2."""
-BRIEF = """The tracks move, in three parts, about 4 minutes in all. MODE stops it.
+BRIEF = """The tracks move, in three parts, about 5 minutes in all. MODE stops it at any time.
 
 1. It stands still for 1 second, turns about 60 degrees left, then 60 degrees
    right of where it started, comes back to the line and follows it for a
@@ -18,10 +18,11 @@ BRIEF = """The tracks move, in three parts, about 4 minutes in all. MODE stops i
 2. Lost line: it asks you to lay the blank sheet across the line, at least 30
    cm in front of the robot. The robot follows the line onto the sheet, turns
    up to 100 degrees each way to look for it, and must stop.
-3. MODE button: it asks you to press MODE, which starts line tracking after 1
-   second, and to press it again while the robot drives, which stops it.
+3. Remote: press 1 to start line tracking and OK to stop it. Then the same
+   again, with the MODE button as the stop. These runs don't need the Wi-Fi,
+   so losing it doesn't stop them.
 
-Skip parts 2 and 3 with --answer sheet=no and --answer button=no. For T5,
+Skip parts 2 and 3 with --answer sheet=no and --answer remote=no. For T5,
 run `conq calibration`, switch the robot off and on, and run it again."""
 
 SPEED = 35
@@ -30,7 +31,7 @@ LAPS = 1.0
 FOLLOWING_SHARE = 0.95   # of the messages once it first reached the line
 QUIET_STOP_S = 0.8       # S3's 0.3 s, plus the Wi-Fi's delays
 LOST_S = 60.0
-BUTTON_WAIT_S = 60.0
+REMOTE_WAIT_S = 60.0
 FOLLOWING = 5            # LinePhase in firmware/uno/modes/linefollow/
 SEARCHING = (6, 7)
 
@@ -110,27 +111,36 @@ def lost(t):
             result.result_name if result else "still running after its time", ["F6"])
 
 
-def button(t):
-    wanted = ask(t, "button", "Part 3: take the sheet away, put the robot on a straight part and press MODE after "
-                              "you answer. Ready?")
-    if not wanted:
-        skip(t, "MODE starts and stops line tracking", ["F9", "S1"], wanted)
-        return
+def one_remote_run(t, how, requirement):
+    """Key 1 starts it; OK or MODE stops it."""
     robot = t.robot
-    t.step("press MODE to start")
+    t.step(f"key 1 starts, {how} stops")
     since = robot.now()
-    t.say("Press MODE now, then take your hand away.")
-    started = robot.wait_for(lambda: [s for _, s in robot.line_samples(since) if s.phase == FOLLOWING], BUTTON_WAIT_S)
-    if not t.check("MODE starts line tracking", bool(started), "", ["F9"]):
+    t.say("Press 1 on the remote now.")
+    started = robot.wait_for(lambda: [s for _, s in robot.line_samples(since) if s.phase == FOLLOWING], REMOTE_WAIT_S)
+    if not t.check(f"key 1 starts line tracking, before {how}", bool(started), "", ["F10"]):
         return
-    t.say("Now press MODE again to stop it.")
-    ended = robot.wait_for(lambda: robot.line_results(since), BUTTON_WAIT_S)
-    t.check("MODE stops it", bool(ended) and ended[0][1].result_name == "stopped",
-            ended[0][1].result_name if ended else "no end reported", ["F9", "S1"])
+    t.say(f"Now press {how} to stop it.")
+    ended = robot.wait_for(lambda: robot.line_results(since), REMOTE_WAIT_S)
+    t.check(f"{how} stops it", bool(ended) and ended[0][1].result_name == "stopped",
+            ended[0][1].result_name if ended else "no end reported", [requirement])
     t.wait(1.0)
     after = [s for _, s in robot.telemetry(robot.now() - 0.5)]
-    t.check("and it stays stopped", bool(after) and all(s.left_pwm == 0 and s.right_pwm == 0 for s in after),
+    t.check(f"it stays stopped after {how}", bool(after) and all(s.left_pwm == 0 and s.right_pwm == 0 for s in after),
             "", ["S1"])
+
+
+def remote(t):
+    wanted = ask(t, "remote", "Part 3: take the sheet away, put the robot on a straight part and take the remote. Ready?")
+    if not wanted:
+        skip(t, "the remote starts line tracking", ["F10", "S1", "S2"], wanted)
+        return
+    one_remote_run(t, "OK", "S2")
+    again = ask(t, "mode", "Put the robot back on a straight part, for the same with the MODE button as the stop. Ready?")
+    if not again:
+        skip(t, "MODE stops line tracking", ["S1"], again)
+        return
+    one_remote_run(t, "MODE", "S1")
 
 
 def run(t):
@@ -140,4 +150,4 @@ def run(t):
     follow(t)
     stored(t)
     lost(t)
-    button(t)
+    remote(t)
