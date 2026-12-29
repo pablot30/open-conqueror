@@ -29,6 +29,7 @@ DONGLE_USB_IDS = {(0x2341, 0x1002)}  # Arduino UNO R4 WiFi
 RESEND_PERIOD_S = 0.1  # well inside the firmware's 300 ms link timeout
 TURN_TIMEOUT_S = 12.0  # the firmware gives up on a turn after 10 s
 STRAIGHT_EXTRA_S = 2.0  # a straight drive's own time, plus this
+GYRO_READY_S = 5.0  # after a restart the gyro takes about 1 s to calibrate, longer if the robot is moved
 
 
 class PortError(Exception):
@@ -300,6 +301,18 @@ class Robot:
         while time.monotonic() < end:
             self.send(message)
             time.sleep(RESEND_PERIOD_S)
+
+    def wait_for_gyro(self) -> None:
+        """Waits until the latest sensor message has a valid gyro. Opening the
+        USB port restarts the robot, and its first telemetry comes before the
+        gyro has calibrated, so a move sent right away ends with "no gyro"."""
+        def valid() -> bool:
+            samples = self.sensors()
+            return bool(samples) and samples[-1][1].gyro_status == 0
+
+        if not self.wait_for(valid, GYRO_READY_S):
+            raise PortError(f"The robot's gyro wasn't ready after {GYRO_READY_S:.0f} s, so no move was sent. "
+                            "Keep the robot still while it starts, and check `conq status`.")
 
     def next_move_id(self) -> int:
         self._move_id = self._move_id % 255 + 1

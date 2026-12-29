@@ -26,6 +26,7 @@ class FakeCameraBoard:
         self.port = f"tcp:127.0.0.1:{self.server.getsockname()[1]}"
         self.heartbeat_s = heartbeat_s
         self.telemetry = telemetry
+        self.extra = b""  # more messages to send with each heartbeat
         self.received = b""
         self.connections = 0
         self.silent = False
@@ -59,7 +60,7 @@ class FakeCameraBoard:
                 continue
             if not self.silent and time.monotonic() - last >= (self.heartbeat_s or 0.1):
                 last = time.monotonic()
-                out = (b"{Heartbeat}" if self.heartbeat_s else b"") + (TELEMETRY if self.telemetry else b"")
+                out = (b"{Heartbeat}" if self.heartbeat_s else b"") + (TELEMETRY if self.telemetry else b"") + self.extra
                 if out:
                     self.client.sendall(out)
 

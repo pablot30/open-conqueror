@@ -12,6 +12,8 @@ from conq import cli, link, protocol
 
 from test_network import FakeCameraBoard, wait_until
 
+GYRO_VALID = b"{G,0,0,0,500,0,0,0}"
+GYRO_INIT = b"{G,0,0,1,0,1,0,0}"  # what the robot sent just after a restart, 2026-12-29
 MOVE = re.compile(rb"\{M,(\d+),(\d+),(-?\d+),(-?\d+)\}")
 
 
@@ -92,6 +94,7 @@ class MoveMessageTests(unittest.TestCase):
 class MoveCommandTests(unittest.TestCase):
     def setUp(self) -> None:
         self.board = FakeCameraBoard()
+        self.board.extra = GYRO_VALID
         self.addCleanup(self.board.stop)
 
     def run_conq(self, argv: list[str]) -> tuple[int, dict]:
@@ -125,6 +128,36 @@ class MoveCommandTests(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertEqual(mover.moves[0][1:], (2, 15, -40))
         self.assertEqual(data["command"], {"move": "straight", "percent": -40, "seconds": 1.5})
+
+    def test_a_move_waits_until_the_gyro_has_calibrated(self) -> None:  # F19, F13
+        # Over USB, opening the port restarts the robot: telemetry comes before the gyro is ready.
+        for argv in (["turn", "90"], ["straight", "30", "1"]):
+            with self.subTest(argv[0]):
+                self.board.extra = GYRO_INIT
+                self.board.received = b""
+                sent_early: list[bool] = []
+
+                def calibrated() -> None:
+                    sent_early.append(b"{M," in self.board.received)
+                    self.board.extra = GYRO_VALID
+
+                timer = threading.Timer(0.6, calibrated)
+                self.addCleanup(timer.cancel)
+                timer.start()
+                mover = self.fake(result=1, after_resends=2)
+                code, _ = self.run_conq(argv)
+                mover.stop()
+                self.assertEqual(code, 0)
+                self.assertEqual(sent_early, [False])
+
+    def test_no_move_is_sent_without_a_gyro(self) -> None:  # F19
+        self.board.extra = GYRO_INIT
+        with mock.patch.object(link, "GYRO_READY_S", 0.4):
+            code, data = self.run_conq(["turn", "90"])
+        self.assertNotEqual(code, 0)
+        self.assertFalse(data["ok"])
+        self.assertIn("gyro", data["error"])
+        self.assertNotIn(b"{M,", self.board.received)
 
     def test_a_stuck_turn_is_a_failure(self) -> None:  # S7
         self.fake(result=2, turned_cdeg=120, after_resends=3)

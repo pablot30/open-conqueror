@@ -161,6 +161,7 @@ def cmd_turn(args: argparse.Namespace) -> int:
     protocol.turn_message(1, args.degrees, args.rate)  # a bad angle or rate fails before connecting
     robot = connect(args)
     try:
+        robot.wait_for_gyro()
         result = robot.turn(args.degrees, args.rate)
     finally:
         robot.close()
@@ -173,6 +174,7 @@ def cmd_straight(args: argparse.Namespace) -> int:
     protocol.straight_message(1, args.percent, args.seconds)
     robot = connect(args)
     try:
+        robot.wait_for_gyro()
         result = robot.straight(args.percent, args.seconds)
     finally:
         robot.close()

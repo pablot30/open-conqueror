@@ -20,7 +20,7 @@ with a hand free to press the MODE button, which stops it at any time.
    degrees right, then a full circle left, each up to 90 degrees a second,
    with a pause between. Then it asks you to put the robot where it has
    60 cm clear in front: on the table, at one end, facing along its length.
-   It drives straight forward at 30% for 2 seconds, about 20 to 40 cm.
+   It drives straight forward at 30% for 2 seconds, about 10 to 20 cm.
    Watch that it turns in place, stops close to where it started facing,
    and drives straight.
 2. Carpet: it asks whether there is one. If you say yes, it asks you to put
@@ -40,7 +40,7 @@ TOLERANCE_CDEG = 500    # F19: within 5 degrees of the angle asked for
 AGREE_CDEG = 300        # the sensor message's heading and the move's own count
 STRAIGHT_PERCENT = 30
 STRAIGHT_S = 2.0
-STRAIGHT_CLEAR_CM = 60  # in front of the robot: twice the most it should travel
+STRAIGHT_CLEAR_CM = 60  # in front of the robot: at least three times what it should travel
 HOLDING_SHARE = 0.6     # of sensor messages during the drive; the first ones come before the hold starts
 STUCK_WITHIN_S = 4.0    # S7
 SETTLE_S = 1.0
