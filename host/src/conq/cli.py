@@ -3,6 +3,8 @@
 Every command runs without a prompt (except `shell`), and --json prints one
 JSON object for agents and scripts. The port is found automatically when only
 one USB serial port is connected; otherwise give --port or set CONQ_PORT.
+`conq test` copies every run to the archive folder set in conq.local.ini, at the
+repo's root, or in CONQ_ARCHIVE.
 
 The port is the robot's own USB cable, the Wi-Fi dongle, an Arduino UNO R4
 WiFi (firmware/dongle/) that conq recognises by its USB IDs, or the robot's
@@ -15,7 +17,9 @@ and commands report if the Wi-Fi link drops.
 from __future__ import annotations
 
 import argparse
+import configparser
 import json
+import os
 import sys
 import time
 from datetime import datetime
@@ -34,6 +38,11 @@ def repo_root() -> Path:
             if (folder / "VERSION").is_file() and (folder / "tests" / "robot").is_dir():
                 return folder
     return Path.cwd()
+
+
+def local_config() -> Path:
+    """This computer's own settings, which Git ignores."""
+    return repo_root() / "conq.local.ini"
 
 
 def output(args: argparse.Namespace, data: dict[str, Any], text: str) -> int:
@@ -366,34 +375,80 @@ def cmd_test(args: argparse.Namespace) -> int:
         root / "build" / "robot-tests" / datetime.now().strftime("%Y%m%d-%H%M%S"))
     (run_dir / "logs").mkdir(parents=True, exist_ok=True)
 
-    reports = []
-    for test in tests:
-        print(f"\n== {test.name} ({', '.join(test.requirements)})\nSetup: {test.setup}\n{test.brief}",
-              file=sys.stderr, flush=True)
-        if interactive and (test.moves and not args.confirm_moves):
-            input("Press Enter when ready, or Ctrl+C to stop. ")
-        log_path = run_dir / "logs" / f"{test.name}.jsonl"
-        report = robottest.run_test(test, port, log_path, answers, interactive)
-        # The same layout as docs/test-reports/: report.json, and logs/ beside it.
-        report["log"] = robottest.relative_path(log_path, run_dir)
-        report["file"] = robottest.relative_path(test.path, root)
-        reports.append(report)
-        print(f"   -> {report['status']}", file=sys.stderr, flush=True)
+    archived = False
+    try:
+        reports = []
+        for test in tests:
+            print(f"\n== {test.name} ({', '.join(test.requirements)})\nSetup: {test.setup}\n{test.brief}",
+                  file=sys.stderr, flush=True)
+            if interactive and (test.moves and not args.confirm_moves):
+                input("Press Enter when ready, or Ctrl+C to stop. ")
+            log_path = run_dir / "logs" / f"{test.name}.jsonl"
+            report = robottest.run_test(test, port, log_path, answers, interactive)
+            # The same layout as docs/test-reports/: report.json, and logs/ beside it.
+            report["log"] = robottest.relative_path(log_path, run_dir)
+            report["file"] = robottest.relative_path(test.path, root)
+            reports.append(report)
+            print(f"   -> {report['status']}", file=sys.stderr, flush=True)
 
-    summary = {
-        "ok": all(r["status"] == "passed" for r in reports),
-        "status": ("passed" if all(r["status"] == "passed" for r in reports)
-                   else "failed" if any(r["status"] == "failed" for r in reports) else "incomplete"),
-        "conq": __version__,
-        "reports": reports,
-    }
-    # The file holds no absolute paths (#89); the printed summary also says where it is.
-    (run_dir / "report.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
-    summary["folder"] = run_dir.as_posix()
-    text = "\n".join(f"{r['test']:<22} {r['status']}" + (f"  ({r['results'][0]['detail']})"
-                     if r["results"] and r["results"][0]["check"] == "fresh start" else "")
-                     for r in reports) + f"\nReport: {run_dir / 'report.json'}"
-    return output(args, summary, text)
+        summary = {
+            "ok": all(r["status"] == "passed" for r in reports),
+            "status": ("passed" if all(r["status"] == "passed" for r in reports)
+                       else "failed" if any(r["status"] == "failed" for r in reports) else "incomplete"),
+            "conq": __version__,
+            "reports": reports,
+        }
+        # The file holds no absolute paths (#89); the printed summary also says where it is.
+        (run_dir / "report.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
+        summary["folder"] = run_dir.as_posix()
+        text = "\n".join(f"{r['test']:<22} {r['status']}" + (f"  ({r['results'][0]['detail']})"
+                         if r["results"] and r["results"][0]["check"] == "fresh start" else "")
+                         for r in reports) + f"\nReport: {run_dir / 'report.json'}"
+        archive = archive_run(run_dir)
+        archived = True
+        summary["archive"] = archive.as_posix() if archive else None
+        if archive:
+            text += f"\nArchive: {archive}"
+        return output(args, summary, text)
+    finally:
+        # Ctrl+C or an error: keep what the run wrote so far (#111).
+        if not archived:
+            archive_run(run_dir)
+
+
+def archive_folder() -> str:
+    """The folder that keeps every run: CONQ_ARCHIVE, else `archive` in
+    conq.local.ini, where a relative path starts at the file's folder. Empty if
+    neither is set."""
+    value = os.environ.get("CONQ_ARCHIVE", "").strip()
+    path = local_config()
+    if value or not path.is_file():
+        return value
+    config = configparser.ConfigParser(interpolation=None)
+    try:
+        config.read_string(path.read_text(encoding="utf-8-sig"))
+    except (OSError, UnicodeError, configparser.Error) as error:
+        reason = " ".join(str(error).split())
+        print(f"Warning: could not read {path.name} ({reason}).", file=sys.stderr, flush=True)
+        return ""
+    value = config.get("conq", "archive", fallback="").strip()
+    return str(path.parent / Path(value).expanduser()) if value else ""
+
+
+def archive_run(run_dir: Path) -> Path | None:
+    """Copies the run to the archive folder (D8, #111). It never fails the run:
+    a failed copy only warns, and with no folder set it only prints a hint."""
+    archive = archive_folder()
+    if not archive:
+        print(f"Tip: set an archive folder outside the repo, in {local_config().name} or CONQ_ARCHIVE, "
+              "to keep a copy of every run (docs/tools.md).", file=sys.stderr, flush=True)
+        return None
+    try:
+        return robottest.archive_run(run_dir, archive)
+    except OSError as error:
+        print(f"Warning: could not copy the run to the archive folder ({error}). "
+              f"It is still in {run_dir}.", file=sys.stderr, flush=True)
+        return None
 
 
 # --- Arguments --------------------------------------------------------------
