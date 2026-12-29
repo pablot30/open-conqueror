@@ -136,6 +136,21 @@ The robot's network is named `ELEGOO-` plus a chip ID, has no password, and give
 
 To go back, forget the `ELEGOO-...` network, and on macOS put Wi-Fi back at the top of the service order if you want it there.
 
+### Keeping every test run
+
+`conq test` writes each run to `build/robot-tests/<time>/`, which nothing keeps. Name an archive folder outside the repo once, and `conq test` copies every run there when it ends, as `<time>/`: passed, failed or incomplete, and also after Ctrl+C or an error. It never overwrites: a name that's taken gets `-2`, `-3` and so on. If the copy fails, `conq test` warns and the run stays in `build/`. If no folder is set, it prints a one-line hint. The readable output names the copy, and `--json` gives it as `archive`. Logs may hold personal data, such as network names, so pick a folder outside the repo that isn't shared.
+
+Create a file named `conq.local.ini` at the repo's root. It works the same on macOS, Linux and Windows, Git ignores it, and nothing outside the repo changes:
+
+```ini
+[conq]
+archive = ../conq-runs
+```
+
+A relative path starts at the repo's root; a full path or `~/conq-runs` works too. The environment variable `CONQ_ARCHIVE` wins over the file, for a single run or another folder.
+
+To stop, delete the file. The archive folder is yours: delete it when you no longer want the runs.
+
 ## Planned
 
 Nothing yet.

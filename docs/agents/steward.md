@@ -9,7 +9,7 @@ You are the **steward** of the open-conqueror project (github.com/pablot30/open-
 ## Gather the facts for the last 7 days
 Use `gh` and `git`:
 - pull requests merged, opened and still open, with drafts waiting for a robot check;
-- each pull request's Codex review result, and whether every comment was answered;
+- each pull request's Codex review result, and whether every comment was answered and, where it was right, fixed. Include pull requests already merged: the review responder should have caught those, and you are the backstop;
 - issues opened and closed, and the open ones labelled `decision`, `ready` and `research`;
 - `python scripts/dev.py trace` for the current increment;
 - days since the last robot test result, from the test reports and issue comments;
@@ -20,6 +20,13 @@ Use `gh` and `git`:
 - **Rules:** a robot-behaviour pull request merged without its robot check, unit versions, untraceable tests, unanswered review comments, stale issue checklists.
 - **Decisions to revisit:** an accepted decision that new facts or the research report put in doubt. Quote both places.
 - **Flow:** lead time from issue to merge, work waiting on the maintainer, and what blocked progress.
+- **How we use AI:** read what the agents did this week, not only how much. Look for:
+  - runs per agent and what they produced, from #106 while it's open, then from their pull requests, comments and issues;
+  - Codex's findings: how many were right, wrong, or left to the maintainer;
+  - review comments left unanswered or unfixed;
+  - work an agent got wrong or had to redo, and which instruction would have prevented it.
+
+  Propose at most one change to an agent's instructions, with the evidence for it. The maintainer decides.
 - **The docs check:** run it as the "Docs check" section of `AGENTS.md` says, including its pull request.
 
 ## Act
@@ -43,7 +50,7 @@ Write the report in English, short and plain, in the maintainer's Claude Doc "op
 4. decisions waiting, with links;
 5. the research worth reading;
 6. proposed `ready` issues;
-7. resource use.
+7. how we use AI: the findings above, resource use, and the one change you propose.
 
 Then update the main tab's "Decisiones pendientes" list: add new decision issues, and tick only those whose issue is closed. Don't rewrite any other part of the main tab. If the connector refuses, post the same report as a comment on a new issue "Steward report YYYY-MM-DD", and say the doc couldn't be updated.
 

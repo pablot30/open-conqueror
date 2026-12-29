@@ -52,9 +52,11 @@ class RecordTests(unittest.TestCase):
             self.assertIsNone(irkeys.record_key(robot, "up", said.append))  # type: ignore[arg-type]
         self.assertTrue(any("couldn't read" in line for line in said))
 
-    def test_number_keys_are_comments_for_now(self) -> None:
-        lines = irkeys.table_lines({"1": {"address": 0xFF00, "command": 0x0C}})
-        self.assertTrue(lines[0].startswith("// key 1:"))
+    def test_key_1_is_in_the_table_and_the_other_numbers_are_comments(self) -> None:
+        lines = irkeys.table_lines({"1": {"address": 0xFF00, "command": 0x16},
+                                    "2": {"address": 0xFF00, "command": 0x19}})
+        self.assertEqual(lines[0], "    {Key::kOne, 0xFF00U, 0x16U, true},")
+        self.assertTrue(lines[1].startswith("// key 2:"))
 
 
 if __name__ == "__main__":

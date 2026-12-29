@@ -1,0 +1,99 @@
+#include "check.h"
+#include "line.h"
+
+using oc::LineCalibration;
+using oc::LinePosition;
+using oc::LineReadings;
+using oc::LineSeen;
+using oc::LineSweep;
+
+namespace {
+
+// White paper and a dark line, with the right sensor about 100 counts low,
+// as on our robot. The line's values are a guess until measured.
+const LineCalibration kPaper = {{210U, 210U, 90U}, {800U, 800U, 690U}};
+
+void eachSensorHasItsOwnCalibration() {  // T5
+  LineSweep sweep;
+  sweep.add({{210U, 800U, 90U}});
+  sweep.add({{800U, 210U, 690U}});
+  sweep.add({{500U, 500U, 400U}});
+  const LineCalibration& c = sweep.calibration();
+  for (uint8_t i = 0U; i < oc::kLineSensorCount; ++i) {
+    CHECK(c.floor[i] == kPaper.floor[i] && c.line[i] == kPaper.line[i]);
+  }
+  CHECK(oc::lineCalibrationValid(c));
+  sweep.reset();
+  CHECK(!oc::lineCalibrationValid(sweep.calibration()));  // nothing seen yet
+}
+
+void aSensorWithoutContrastIsRefused() {  // F6
+  LineCalibration c = kPaper;
+  c.line[2] = static_cast<uint16_t>(c.floor[2] + oc::config::kLineMinContrast - 1U);
+  CHECK(!oc::lineCalibrationValid(c));
+  c.line[2] = static_cast<uint16_t>(c.floor[2] + oc::config::kLineMinContrast);
+  CHECK(oc::lineCalibrationValid(c));
+}
+
+void saysWhereTheLineIs() {  // F6: positive is the robot's left
+  LinePosition p = oc::locateLine({{210U, 800U, 90U}}, kPaper);
+  CHECK(p.seen == LineSeen::kLine && p.tenthMm == 0);
+  p = oc::locateLine({{800U, 210U, 90U}}, kPaper);
+  CHECK(p.seen == LineSeen::kLine && p.tenthMm == oc::config::kLineSpacingTenthMm);
+  p = oc::locateLine({{210U, 210U, 690U}}, kPaper);
+  CHECK(p.seen == LineSeen::kLine && p.tenthMm == -oc::config::kLineSpacingTenthMm);
+  p = oc::locateLine({{800U, 800U, 90U}}, kPaper);
+  CHECK(p.tenthMm == oc::config::kLineSpacingTenthMm / 2);
+}
+
+void theLowSensorDoesNotPullToOneSide() {  // T5: half dark on both sides is centred
+  const LinePosition p = oc::locateLine({{505U, 800U, 390U}}, kPaper);
+  CHECK(p.dark[0] == 50U && p.dark[2] == 50U && p.tenthMm == 0);
+}
+
+void tellsFloorFromLineFromAllDark() {
+  CHECK(oc::locateLine({{210U, 210U, 90U}}, kPaper).seen == LineSeen::kNone);
+  CHECK(oc::locateLine({{250U, 250U, 130U}}, kPaper).seen == LineSeen::kNone);  // a crease's shadow
+  CHECK(oc::locateLine({{800U, 800U, 690U}}, kPaper).seen == LineSeen::kAllDark);
+  CHECK(oc::locateLine({{970U, 970U, 960U}}, kPaper).seen == LineSeen::kAllDark);  // lifted
+}
+
+void theStoredRecordComesBack() {  // T5
+  uint8_t record[oc::kLineRecordSize];
+  oc::encodeLineCalibration(kPaper, record);
+  LineCalibration back = {{0U, 0U, 0U}, {0U, 0U, 0U}};
+  CHECK(oc::decodeLineCalibration(record, back));
+  for (uint8_t i = 0U; i < oc::kLineSensorCount; ++i) {
+    CHECK(back.floor[i] == kPaper.floor[i] && back.line[i] == kPaper.line[i]);
+  }
+}
+
+void aBadRecordIsRejected() {  // T5: power lost while writing, or never written
+  uint8_t record[oc::kLineRecordSize];
+  LineCalibration untouched = kPaper;
+  for (uint8_t i = 0U; i < oc::kLineRecordSize; ++i) {
+    oc::encodeLineCalibration(kPaper, record);
+    record[i] ^= 0x10U;
+    CHECK(!oc::decodeLineCalibration(record, untouched));
+  }
+  const uint8_t fills[] = {0xFFU, 0x00U};
+  for (uint8_t fill : fills) {
+    for (uint8_t i = 0U; i < oc::kLineRecordSize; ++i) {
+      record[i] = fill;
+    }
+    CHECK(!oc::decodeLineCalibration(record, untouched));
+  }
+  CHECK(untouched.floor[0] == kPaper.floor[0] && untouched.line[2] == kPaper.line[2]);
+}
+
+}  // namespace
+
+void runUnitTests() {
+  eachSensorHasItsOwnCalibration();
+  aSensorWithoutContrastIsRefused();
+  saysWhereTheLineIs();
+  theLowSensorDoesNotPullToOneSide();
+  tellsFloorFromLineFromAllDark();
+  theStoredRecordComesBack();
+  aBadRecordIsRejected();
+}

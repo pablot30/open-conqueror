@@ -13,7 +13,7 @@ from typing import Any
 
 BAUD = 9600
 DONGLE_BAUD = 115200  # the R4's USB goes through its ESP32-S3, which needs this rate
-PROTOCOL_VERSION = 8  # the firmware reports its own in the version message
+PROTOCOL_VERSION = 10  # the firmware reports its own in the version message
 
 STATES = {0: "standby", 1: "driving", 2: "stopped"}
 FAULTS = {0x01: "link timeout", 0x02: "battery low", 0x04: "battery critical"}
@@ -65,6 +65,182 @@ def drive_message(left: int, right: int) -> bytes:
         if not -100 <= value <= 100:
             raise ValueError("speeds are -100 to 100 percent")
     return f"{{D,{left},{right}}}".encode("ascii")
+
+
+# Moves (F19, protocol 9): {M,id,kind,value,speed} from the computer, and
+# {R,id,result,turned} from the robot when the move ends. The limits match
+# moveRequestValid() in firmware/uno/services/motion/.
+MOVE_TURN = 1      # value: degrees, positive left; speed: the fastest rate, degrees a second
+MOVE_STRAIGHT = 2  # value: tenths of a second; speed: percent, negative backward
+TURN_MAX_DEG = 720
+TURN_RATE_DPS = (10, 180)
+STRAIGHT_MAX_DS = 100
+MOVE_RESULTS = {1: "done", 2: "stuck", 3: "stopped", 4: "no gyro", 5: "timed out"}
+MOVE_DONE = 1
+
+
+def move_message(move_id: int, kind: int, value: int, speed: int) -> bytes:
+    """A move, checked against the firmware's limits, which answers {E,1} to anything else."""
+    if not 1 <= move_id <= 255:
+        raise ValueError("a move's id is 1 to 255")
+    if kind == MOVE_TURN:
+        if value == 0 or not -TURN_MAX_DEG <= value <= TURN_MAX_DEG:
+            raise ValueError(f"a turn is -{TURN_MAX_DEG} to {TURN_MAX_DEG} degrees, and not 0")
+        if not TURN_RATE_DPS[0] <= speed <= TURN_RATE_DPS[1]:
+            raise ValueError(f"a turn's rate is {TURN_RATE_DPS[0]} to {TURN_RATE_DPS[1]} degrees a second")
+    elif kind == MOVE_STRAIGHT:
+        if not 1 <= value <= STRAIGHT_MAX_DS:
+            raise ValueError(f"a straight drive lasts 0.1 to {STRAIGHT_MAX_DS / 10:g} seconds")
+        if speed == 0 or not -100 <= speed <= 100:
+            raise ValueError("a straight drive's speed is -100 to 100 percent, and not 0")
+    else:
+        raise ValueError("a move is a turn (1) or straight (2)")
+    return f"{{M,{move_id},{kind},{value},{speed}}}".encode("ascii")
+
+
+def turn_message(move_id: int, degrees: int, rate_dps: int) -> bytes:
+    return move_message(move_id, MOVE_TURN, degrees, rate_dps)
+
+
+def straight_message(move_id: int, percent: int, seconds: float) -> bytes:
+    tenths = round(seconds * 10)
+    if not 1 <= tenths <= STRAIGHT_MAX_DS:
+        raise ValueError(f"a straight drive lasts 0.1 to {STRAIGHT_MAX_DS / 10:g} seconds")
+    return move_message(move_id, MOVE_STRAIGHT, tenths, percent)
+
+
+@dataclass
+class MoveResult:
+    """The move result message: {R,id,result,turned}, sent once when a move ends."""
+
+    move_id: int
+    result: int
+    turned_cdeg: int  # hundredths of a degree since the move began, positive left
+
+    @property
+    def result_name(self) -> str:
+        return MOVE_RESULTS.get(self.result, str(self.result))
+
+    @property
+    def done(self) -> bool:
+        return self.result == MOVE_DONE
+
+    def to_dict(self) -> dict[str, Any]:
+        return {"id": self.move_id, "result": self.result, "result_name": self.result_name,
+                "turned_deg": round(self.turned_cdeg / 100, 2)}
+
+    def describe(self) -> str:
+        return f"{self.result_name}, turned {self.turned_cdeg / 100:+.1f} deg"
+
+
+def parse_move_result(values: list[str]) -> MoveResult | None:
+    if len(values) != 3:
+        return None
+    try:
+        return MoveResult(*(int(v) for v in values))
+    except ValueError:
+        return None
+
+
+# Line tracking (F6, protocol 10): {L,id,speed} from the computer, {L,...} ten
+# times a second from the robot while it runs, and {F,id,result} when it ends.
+# The numbers match firmware/uno/modes/linefollow/.
+LINE_SPEED = (15, 60)
+LINE_DEFAULT_SPEED = 35
+LINE_PHASES = {0: "idle", 1: "waiting", 2: "sweeping left", 3: "sweeping right", 4: "returning to the line",
+               5: "following", 6: "searching", 7: "searching the other side"}
+LINE_FOLLOWING = 5
+LINE_RESULTS = {1: "stopped", 2: "line lost", 3: "no contrast between floor and line", 4: "no floor",
+                5: "stuck", 6: "no gyro", 7: "timed out"}
+LINE_SPACING_MM = 13.0  # between neighbouring sensors, measured on our robot
+CALIBRATION = b"{C}"
+
+
+def line_message(line_id: int, speed: int) -> bytes:
+    if not 1 <= line_id <= 255:
+        raise ValueError("a line run's id is 1 to 255")
+    if not LINE_SPEED[0] <= speed <= LINE_SPEED[1]:
+        raise ValueError(f"line tracking's speed is {LINE_SPEED[0]} to {LINE_SPEED[1]} percent")
+    return f"{{L,{line_id},{speed}}}".encode("ascii")
+
+
+@dataclass
+class LineSample:
+    """{L,seq,phase,rate,left,middle,right}: how dark each sensor sees, in percent."""
+
+    seq: int       # counts messages modulo 100, one every 100 ms on the robot
+    phase: int
+    rate_dps: int  # the gyro's turn rate, positive left
+    left: int
+    middle: int
+    right: int
+
+    @property
+    def phase_name(self) -> str:
+        return LINE_PHASES.get(self.phase, str(self.phase))
+
+    @property
+    def position_mm(self) -> float | None:
+        """Where the line is from the robot's middle, positive left. None without a line."""
+        total = self.left + self.middle + self.right
+        if total < 30 or min(self.left, self.middle, self.right) >= 70:
+            return None
+        return (self.left - self.right) * LINE_SPACING_MM / total
+
+
+@dataclass
+class LineResult:
+    """{F,id,result}: line tracking ended. id 0 means it was started on the robot."""
+
+    line_id: int
+    result: int
+
+    @property
+    def result_name(self) -> str:
+        return LINE_RESULTS.get(self.result, str(self.result))
+
+
+@dataclass
+class LineCalibration:
+    """{C,stored,floor x3,line x3,now x3}, each left, middle, right (T5)."""
+
+    stored: bool
+    floor: list[int]
+    line: list[int]
+    now: list[int]
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+    def describe(self) -> str:
+        def three(values: list[int]) -> str:
+            return "left {}, middle {}, right {}".format(*values)
+
+        text = f"Floor: {three(self.floor)}\nLine:  {three(self.line)}" if self.stored else "No calibration stored."
+        return f"{text}\nNow:   {three(self.now)}"
+
+
+def _numbers(values: list[str], count: int) -> list[int] | None:
+    try:
+        numbers = [int(v) for v in values]
+    except ValueError:
+        return None
+    return numbers if len(numbers) == count else None
+
+
+def parse_line_sample(values: list[str]) -> LineSample | None:
+    numbers = _numbers(values, 6)
+    return LineSample(*numbers) if numbers else None
+
+
+def parse_line_result(values: list[str]) -> LineResult | None:
+    numbers = _numbers(values, 2)
+    return LineResult(*numbers) if numbers else None
+
+
+def parse_calibration(values: list[str]) -> LineCalibration | None:
+    numbers = _numbers(values, 10)
+    return LineCalibration(numbers[0] == 1, numbers[1:4], numbers[4:7], numbers[7:10]) if numbers else None
 
 
 def direction_speeds(direction: str, speed: int) -> tuple[int, int]:

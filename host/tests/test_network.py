@@ -26,6 +26,7 @@ class FakeCameraBoard:
         self.port = f"tcp:127.0.0.1:{self.server.getsockname()[1]}"
         self.heartbeat_s = heartbeat_s
         self.telemetry = telemetry
+        self.extra = b""  # more messages to send with each heartbeat
         self.received = b""
         self.connections = 0
         self.silent = False
@@ -59,7 +60,7 @@ class FakeCameraBoard:
                 continue
             if not self.silent and time.monotonic() - last >= (self.heartbeat_s or 0.1):
                 last = time.monotonic()
-                out = (b"{Heartbeat}" if self.heartbeat_s else b"") + (TELEMETRY if self.telemetry else b"")
+                out = (b"{Heartbeat}" if self.heartbeat_s else b"") + (TELEMETRY if self.telemetry else b"") + self.extra
                 if out:
                     self.client.sendall(out)
 
@@ -223,7 +224,8 @@ class CommandTests(unittest.TestCase):
     def test_report_holds_no_absolute_paths(self) -> None:
         """#89: report.json can be copied into docs/test-reports/ as it is."""
         test_file = ROOT / "tests" / "robot" / "version_and_standby.py"
-        with tempfile.TemporaryDirectory() as folder, mock.patch("builtins.print"):
+        with tempfile.TemporaryDirectory() as folder, mock.patch("builtins.print"), \
+                mock.patch.object(cli, "archive_folder", return_value=""):  # keep test runs out of a real archive
             code = cli.main(["test", str(test_file), "--port", self.board.port, "--log-dir", folder, "--json"])
             text = (Path(folder) / "report.json").read_text(encoding="utf-8")
             report = json.loads(text)["reports"][0]

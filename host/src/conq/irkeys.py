@@ -11,12 +11,11 @@ from typing import Callable
 
 from .link import Robot
 
-# The keys the firmware uses now, then the ones increment 3 will use. The
-# first group is required; the second is recorded now to save a trip, and
-# missing ones aren't a failure.
+# The driving keys, then the mode keys, of which the firmware uses 1 so far.
+# The first group is required; missing ones in the second aren't a failure.
 REQUIRED = ["up", "down", "left", "right", "ok"]
 OPTIONAL = ["1", "2", "3", "4", "5", "6"]
-KEY_ENUM = {"up": "kUp", "down": "kDown", "left": "kLeft", "right": "kRight", "ok": "kOk"}
+KEY_ENUM = {"up": "kUp", "down": "kDown", "left": "kLeft", "right": "kRight", "ok": "kOk", "1": "kOne"}
 WAIT_S = 20.0
 RELEASE_S = 0.6  # quiet time that tells a new press from a held one
 

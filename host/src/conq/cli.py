@@ -3,6 +3,8 @@
 Every command runs without a prompt (except `shell`), and --json prints one
 JSON object for agents and scripts. The port is found automatically when only
 one USB serial port is connected; otherwise give --port or set CONQ_PORT.
+`conq test` copies every run to the archive folder set in conq.local.ini, at the
+repo's root, or in CONQ_ARCHIVE.
 
 The port is the robot's own USB cable, the Wi-Fi dongle, an Arduino UNO R4
 WiFi (firmware/dongle/) that conq recognises by its USB IDs, or the robot's
@@ -15,7 +17,9 @@ and commands report if the Wi-Fi link drops.
 from __future__ import annotations
 
 import argparse
+import configparser
 import json
+import os
 import sys
 import time
 from datetime import datetime
@@ -34,6 +38,11 @@ def repo_root() -> Path:
             if (folder / "VERSION").is_file() and (folder / "tests" / "robot").is_dir():
                 return folder
     return Path.cwd()
+
+
+def local_config() -> Path:
+    """This computer's own settings, which Git ignores."""
+    return repo_root() / "conq.local.ini"
 
 
 def output(args: argparse.Namespace, data: dict[str, Any], text: str) -> int:
@@ -144,6 +153,80 @@ def cmd_drive(args: argparse.Namespace) -> int:
     return output(args, data, text)
 
 
+def move_output(args: argparse.Namespace, robot: Robot, command: dict[str, Any],
+                result: protocol.MoveResult | None, what: str) -> int:
+    """Readable or JSON output for a move. Only "done" is a success."""
+    data = {"ok": result is not None and result.done, "command": command,
+            "result": result.to_dict() if result else None, "link": robot.link_summary()}
+    if result is None:
+        data["error"] = "no result from the robot in time, so conq sent a stop"
+        text = f"{what}: no result from the robot in time. Stop sent."
+    else:
+        text = f"{what}: {result.describe()}."
+    return output(args, data, text + link_note(robot))
+
+
+def cmd_turn(args: argparse.Namespace) -> int:
+    protocol.turn_message(1, args.degrees, args.rate)  # a bad angle or rate fails before connecting
+    robot = connect(args)
+    try:
+        robot.wait_for_gyro()
+        result = robot.turn(args.degrees, args.rate)
+    finally:
+        robot.close()
+    side = "left" if args.degrees > 0 else "right"
+    return move_output(args, robot, {"move": "turn", "degrees": args.degrees, "rate_dps": args.rate}, result,
+                       f"Turn {abs(args.degrees)} deg {side} at up to {args.rate} deg/s")
+
+
+def cmd_straight(args: argparse.Namespace) -> int:
+    protocol.straight_message(1, args.percent, args.seconds)
+    robot = connect(args)
+    try:
+        robot.wait_for_gyro()
+        result = robot.straight(args.percent, args.seconds)
+    finally:
+        robot.close()
+    way = "forward" if args.percent > 0 else "backward"
+    return move_output(args, robot, {"move": "straight", "percent": args.percent, "seconds": args.seconds}, result,
+                       f"Straight {way} at {abs(args.percent)}% for {args.seconds:g} s")
+
+
+def cmd_line(args: argparse.Namespace) -> int:
+    protocol.line_message(1, args.speed)  # a bad speed fails before connecting
+    if args.seconds <= 0:
+        raise ValueError("the time to follow the line must be above 0")
+    robot = connect(args)
+    try:
+        robot.wait_for_gyro()
+        since = robot.now()
+        result = robot.follow_line(args.speed, args.seconds)
+        time.sleep(0.3)  # the last messages
+        samples = [s for _, s in robot.line_samples(since)]
+        calibration = next((protocol.parse_calibration(protocol.parse_message(m.body)[1])
+                            for m in reversed(robot.received(since, "C"))), None)
+    finally:
+        robot.close()
+    following = sum(1 for s in samples if s.phase == protocol.LINE_FOLLOWING)
+    data = {"ok": result is None and following > 0, "command": {"speed": args.speed, "seconds": args.seconds},
+            "result": result.result_name if result else "ran for the whole time",
+            "following_s": round(following / 10, 1),
+            "calibration": calibration.to_dict() if calibration else None, "link": robot.link_summary()}
+    text = (f"Line tracking at {args.speed}%: {data['result']}. Following for about {data['following_s']} s."
+            + (f"\n{calibration.describe()}" if calibration else ""))
+    return output(args, data, text + link_note(robot))
+
+
+def cmd_calibration(args: argparse.Namespace) -> int:
+    robot = connect(args)
+    try:
+        calibration = robot.calibration()
+    finally:
+        robot.close()
+    data = {"ok": calibration is not None, "calibration": calibration.to_dict() if calibration else None}
+    return output(args, data, calibration.describe() if calibration else f"No answer from {robot.port}.")
+
+
 def camera_wait(pan: int, tilt: int, speed: int | None) -> float:
     """Seconds to stay connected: a move from the centre at this speed, plus the settle time."""
     if speed == 0:
@@ -152,16 +235,98 @@ def camera_wait(pan: int, tilt: int, speed: int | None) -> float:
     return max(abs(pan - 90), abs(tilt - 90)) / dps + 0.7
 
 
+# Named directions are positions measured from the centre, seen from behind the
+# robot (#23). Each word moves one axis away from 90 by this sign.
+CAMERA_CENTRE = 90
+CAMERA_DEFAULT_DEGREES = 45
+CAMERA_MAX_DEGREES = 90
+# Pan: left is above 90, confirmed on the robot on 2026-11-20 (tests/robot/camera.py).
+CAMERA_PAN_LEFT_SIGN = 1
+# Tilt: which way is up is NOT verified on a robot yet. The robot check of #23
+# confirms it; if up turns out to be above 90, change this one constant to 1.
+CAMERA_TILT_UP_SIGN = -1
+CAMERA_WORDS = {
+    "left": ("pan", CAMERA_PAN_LEFT_SIGN),
+    "right": ("pan", -CAMERA_PAN_LEFT_SIGN),
+    "up": ("tilt", CAMERA_TILT_UP_SIGN),
+    "down": ("tilt", -CAMERA_TILT_UP_SIGN),
+}
+
+
+def _is_number(text: str) -> bool:
+    return text.lstrip("+-").isdigit()
+
+
+def camera_target(words: list[str]) -> tuple[int, int, list[dict[str, Any]]]:
+    """Pan and tilt for `conq camera`'s words, and the words as asked.
+
+    Either PAN TILT as two angles, `centre`, or up to one pan word (left, right)
+    and one tilt word (up, down), each with optional DEGREES from the centre.
+    An axis not named goes to the centre. Raises ValueError for anything else.
+    """
+    words = [w.lower() for w in words]
+    if words and _is_number(words[0]):
+        if len(words) != 2 or not _is_number(words[1]):
+            raise ValueError("give two angles, PAN TILT, such as: conq camera 90 90")
+        pan, tilt = int(words[0]), int(words[1])
+        for value in (pan, tilt):
+            if not 0 <= value <= 180:
+                raise ValueError("camera angles are 0 to 180 degrees")
+        return pan, tilt, []
+    if words == ["centre"]:
+        return CAMERA_CENTRE, CAMERA_CENTRE, [{"word": "centre", "degrees": 0}]
+    angles = {"pan": CAMERA_CENTRE, "tilt": CAMERA_CENTRE}
+    asked: list[dict[str, Any]] = []
+    named: dict[str, str] = {}
+    i = 0
+    while i < len(words):
+        word = words[i]
+        if word == "centre":
+            raise ValueError("centre stands alone: conq camera centre")
+        if word not in CAMERA_WORDS:
+            raise ValueError(f"unknown camera word {word!r}: use centre, left, right, up or down, "
+                             "or two angles PAN TILT")
+        axis, sign = CAMERA_WORDS[word]
+        if axis in named:
+            raise ValueError(f"{named[axis]} and {word} both move the {axis}: give one {axis} word")
+        named[axis] = word
+        degrees = CAMERA_DEFAULT_DEGREES
+        if i + 1 < len(words) and _is_number(words[i + 1]):
+            degrees = int(words[i + 1])
+            i += 1
+            if not 0 <= degrees <= CAMERA_MAX_DEGREES:
+                raise ValueError(f"{word} takes 0 to {CAMERA_MAX_DEGREES} degrees from the centre, "
+                                 f"not {degrees}")
+        angles[axis] = CAMERA_CENTRE + sign * degrees
+        asked.append({"word": word, "degrees": degrees})
+        i += 1
+    if not asked:
+        raise ValueError("say where to point the camera, such as: conq camera centre")
+    return angles["pan"], angles["tilt"], asked
+
+
+def camera_words(pan: int, tilt: int) -> str:
+    """Where the camera points, in words and degrees from the centre, seen from behind the robot."""
+    parts = []
+    for axis, angle in (("pan", pan), ("tilt", tilt)):
+        offset = angle - CAMERA_CENTRE
+        if offset:
+            word = next(w for w, (a, sign) in CAMERA_WORDS.items() if a == axis and sign * offset > 0)
+            parts.append(f"{word} {abs(offset)}°")
+    return ", ".join(parts) or "straight ahead"
+
+
 def cmd_camera(args: argparse.Namespace) -> int:
-    message = protocol.camera_message(args.pan, args.tilt, args.speed)
+    pan, tilt, asked = camera_target(args.where)
+    message = protocol.camera_message(pan, tilt, args.speed)
     robot = connect(args)
     try:
         robot.send(message)
-        time.sleep(camera_wait(args.pan, args.tilt, args.speed))  # the servos move, then settle
+        time.sleep(camera_wait(pan, tilt, args.speed))  # the servos move, then settle
     finally:
         robot.close()
-    return output(args, {"ok": True, "pan": args.pan, "tilt": args.tilt, "speed": args.speed},
-                  f"Camera sent to pan {args.pan}, tilt {args.tilt}.")
+    return output(args, {"ok": True, "words": asked, "pan": pan, "tilt": tilt, "speed": args.speed},
+                  f"Camera points {camera_words(pan, tilt)} (pan {pan}, tilt {tilt}).")
 
 
 def cmd_ir(args: argparse.Namespace) -> int:
@@ -245,37 +410,98 @@ def cmd_test(args: argparse.Namespace) -> int:
         root / "build" / "robot-tests" / datetime.now().strftime("%Y%m%d-%H%M%S"))
     (run_dir / "logs").mkdir(parents=True, exist_ok=True)
 
-    reports = []
-    for test in tests:
-        print(f"\n== {test.name} ({', '.join(test.requirements)})\nSetup: {test.setup}\n{test.brief}",
-              file=sys.stderr, flush=True)
-        if interactive and (test.moves and not args.confirm_moves):
-            input("Press Enter when ready, or Ctrl+C to stop. ")
-        log_path = run_dir / "logs" / f"{test.name}.jsonl"
-        report = robottest.run_test(test, port, log_path, answers, interactive)
-        # The same layout as docs/test-reports/: report.json, and logs/ beside it.
-        report["log"] = robottest.relative_path(log_path, run_dir)
-        report["file"] = robottest.relative_path(test.path, root)
-        reports.append(report)
-        print(f"   -> {report['status']}", file=sys.stderr, flush=True)
+    archived = False
+    try:
+        reports = []
+        for test in tests:
+            print(f"\n== {test.name} ({', '.join(test.requirements)})\nSetup: {test.setup}\n{test.brief}",
+                  file=sys.stderr, flush=True)
+            if interactive and (test.moves and not args.confirm_moves):
+                input("Press Enter when ready, or Ctrl+C to stop. ")
+            log_path = run_dir / "logs" / f"{test.name}.jsonl"
+            report = robottest.run_test(test, port, log_path, answers, interactive)
+            # The same layout as docs/test-reports/: report.json, and logs/ beside it.
+            report["log"] = robottest.relative_path(log_path, run_dir)
+            report["file"] = robottest.relative_path(test.path, root)
+            reports.append(report)
+            print(f"   -> {report['status']}", file=sys.stderr, flush=True)
 
-    summary = {
-        "ok": all(r["status"] == "passed" for r in reports),
-        "status": ("passed" if all(r["status"] == "passed" for r in reports)
-                   else "failed" if any(r["status"] == "failed" for r in reports) else "incomplete"),
-        "conq": __version__,
-        "reports": reports,
-    }
-    # The file holds no absolute paths (#89); the printed summary also says where it is.
-    (run_dir / "report.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
-    summary["folder"] = run_dir.as_posix()
-    text = "\n".join(f"{r['test']:<22} {r['status']}" + (f"  ({r['results'][0]['detail']})"
-                     if r["results"] and r["results"][0]["check"] == "fresh start" else "")
-                     for r in reports) + f"\nReport: {run_dir / 'report.json'}"
-    return output(args, summary, text)
+        summary = {
+            "ok": all(r["status"] == "passed" for r in reports),
+            "status": ("passed" if all(r["status"] == "passed" for r in reports)
+                       else "failed" if any(r["status"] == "failed" for r in reports) else "incomplete"),
+            "conq": __version__,
+            "reports": reports,
+        }
+        # The file holds no absolute paths (#89); the printed summary also says where it is.
+        (run_dir / "report.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
+        summary["folder"] = run_dir.as_posix()
+        text = "\n".join(f"{r['test']:<22} {r['status']}" + (f"  ({r['results'][0]['detail']})"
+                         if r["results"] and r["results"][0]["check"] == "fresh start" else "")
+                         for r in reports) + f"\nReport: {run_dir / 'report.json'}"
+        archive = archive_run(run_dir)
+        archived = True
+        summary["archive"] = archive.as_posix() if archive else None
+        if archive:
+            text += f"\nArchive: {archive}"
+        return output(args, summary, text)
+    finally:
+        # Ctrl+C or an error: keep what the run wrote so far (#111).
+        if not archived:
+            archive_run(run_dir)
+
+
+def archive_folder() -> str:
+    """The folder that keeps every run: CONQ_ARCHIVE, else `archive` in
+    conq.local.ini, where a relative path starts at the file's folder. Empty if
+    neither is set."""
+    value = os.environ.get("CONQ_ARCHIVE", "").strip()
+    path = local_config()
+    if value or not path.is_file():
+        return value
+    config = configparser.ConfigParser(interpolation=None)
+    try:
+        config.read_string(path.read_text(encoding="utf-8-sig"))
+    except (OSError, UnicodeError, configparser.Error) as error:
+        reason = " ".join(str(error).split())
+        print(f"Warning: could not read {path.name} ({reason}).", file=sys.stderr, flush=True)
+        return ""
+    value = config.get("conq", "archive", fallback="").strip()
+    return str(path.parent / Path(value).expanduser()) if value else ""
+
+
+def archive_run(run_dir: Path) -> Path | None:
+    """Copies the run to the archive folder (D8, #111). It never fails the run:
+    a failed copy only warns, and with no folder set it only prints a hint."""
+    archive = archive_folder()
+    if not archive:
+        print(f"Tip: set an archive folder outside the repo, in {local_config().name} or CONQ_ARCHIVE, "
+              "to keep a copy of every run (docs/tools.md).", file=sys.stderr, flush=True)
+        return None
+    try:
+        return robottest.archive_run(run_dir, archive)
+    except OSError as error:
+        print(f"Warning: could not copy the run to the archive folder ({error}). "
+              f"It is still in {run_dir}.", file=sys.stderr, flush=True)
+        return None
 
 
 # --- Arguments --------------------------------------------------------------
+
+CAMERA_HELP = """\
+Directions are seen from behind the robot, looking where it looks. They are
+positions measured from the centre, not steps from where the camera is now:
+the robot doesn't report where the camera points.
+
+  conq camera centre            straight ahead (pan 90, tilt 90)
+  conq camera left              45 degrees left of centre; tilt goes to the centre
+  conq camera right 30          30 degrees right of centre
+  conq camera up 20             20 degrees up; pan goes to the centre
+  conq camera left 30 up 20     one pan word and one tilt word together
+  conq camera 120 70            precise angles: PAN TILT, each 0 to 180, 90 is the centre
+
+DEGREES is 0 to 90 from the centre (default 45). An axis you don't name goes
+to the centre. --speed works with every form."""
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="conq", description=__doc__,
@@ -299,15 +525,39 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("speed", type=int, help="1 to 100 percent")
     p.add_argument("seconds", type=float, help="how long to drive")
     p.set_defaults(func=cmd_drive)
+    p = sub.add_parser("turn", parents=[common],
+                       help="turn on the spot by an angle with the gyro; positive is left (counterclockwise)")
+    p.add_argument("degrees", type=int, help="-720 to 720, not 0")
+    p.add_argument("--rate", type=int, default=90, metavar="DPS",
+                   help="the fastest turn rate, 10 to 180 degrees a second (default 90)")
+    p.set_defaults(func=cmd_turn)
+    p = sub.add_parser("straight", parents=[common],
+                       help="drive straight for a time, held straight by the gyro")
+    p.add_argument("percent", type=int, help="-100 to 100, not 0; negative is backward")
+    p.add_argument("seconds", type=float, help="0.1 to 10")
+    p.set_defaults(func=cmd_straight)
+    p = sub.add_parser("line", parents=[common],
+                       help="calibrate over the line under the robot, then follow it for a time")
+    p.add_argument("seconds", type=float, help="how long to run, with the 6 s or so that calibrating takes")
+    p.add_argument("--speed", type=int, default=protocol.LINE_DEFAULT_SPEED, metavar="PERCENT",
+                   help=f"15 to 60 (default {protocol.LINE_DEFAULT_SPEED})")
+    p.set_defaults(func=cmd_line)
+    sub.add_parser("calibration", parents=[common],
+                   help="the line sensors' stored calibration and their readings now").set_defaults(func=cmd_calibration)
     p = sub.add_parser("ir", parents=[common], help="the IR remote: record its key codes, or listen")
     p.add_argument("action", choices=["record", "listen"])
     p.add_argument("--keys", nargs="*", help="keys to record (default: up down left right ok 1 to 6)")
     p.add_argument("--seconds", type=float, default=10.0, help="how long to listen (default 10)")
     p.set_defaults(func=cmd_ir)
     sub.add_parser("stop", parents=[common], help="brake both tracks").set_defaults(func=cmd_stop)
-    p = sub.add_parser("camera", parents=[common], help="point the camera; 90 90 is the centre")
-    p.add_argument("pan", type=int, help="0 to 180 degrees")
-    p.add_argument("tilt", type=int, help="0 to 180 degrees")
+    p = sub.add_parser(
+        "camera", parents=[common], help="point the camera: centre, left, right, up, down, or PAN TILT",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        description="Point the camera on its pan-tilt mount.\n"
+                    "Pan turns the camera left and right; tilt nods it up and down.",
+        epilog=CAMERA_HELP)
+    p.add_argument("where", nargs="+", metavar="WHERE",
+                   help="centre; or left|right and up|down, each with optional DEGREES; or PAN TILT")
     p.add_argument("--speed", type=int, metavar="DPS",
                    help="degrees a second, 0 to 999; 0 is as fast as possible (default 100)")
     p.set_defaults(func=cmd_camera)
