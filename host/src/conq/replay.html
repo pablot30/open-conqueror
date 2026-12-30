@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src __CONNECT__; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
 <title>Robot replay</title>
 <style>
 :root {
@@ -52,6 +52,9 @@ canvas { display: block; width: 100%; touch-action: pan-y; cursor: crosshair; }
   background: var(--page); padding: 8px 0; }
 #play { min-width: 76px; }
 #seek { flex: 1 1 200px; accent-color: var(--s1); }
+#state { padding: 2px 10px; border-radius: 6px; background: var(--good); }
+#state.quiet { background: var(--bad); color: var(--on-bad); }
+#state.over { background: var(--neutral); }
 #clock { font-variant-numeric: tabular-nums; min-width: 118px; text-align: right; }
 aside section { margin-bottom: 8px; }
 #robot { display: block; width: 100%; max-height: 210px; }
@@ -68,6 +71,11 @@ ol, ul { list-style: none; margin: 0; padding: 0; }
 #events .fault span::before { content: "⚠ "; }
 #checks li { padding: 3px 0; font-size: 14px; overflow-wrap: anywhere; }
 #checks small { display: block; color: var(--soft); font-size: 13px; }
+#compare:not([hidden]) { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; margin-bottom: 8px; }
+#compare p { flex: 1 1 100%; margin: 0; overflow-wrap: anywhere; }
+#compare select { max-width: 100%; }
+#shift { font: inherit; width: 90px; min-height: 36px; padding: 4px 8px; color: var(--ink); background: var(--surface);
+  border: 1px solid var(--axis); border-radius: 6px; }
 .hint, #notes { color: var(--soft); font-size: 13px; margin: 6px 0; }
 @media (max-width: 900px) { main { grid-template-columns: minmax(0, 1fr); } }
 </style>
@@ -82,7 +90,12 @@ ol, ul { list-style: none; margin: 0; padding: 0; }
   <div>
     <div id="play-bar">
       <button id="play">Play</button>
-      <label>Speed <select id="speed">
+      <label id="window-box" hidden>Show the last <select id="window">
+        <option value="15">15 s</option><option value="60" selected>1 min</option><option value="300">5 min</option>
+        <option value="Infinity">everything</option>
+      </select></label>
+      <strong id="state" role="status" hidden></strong>
+      <label id="speed-box">Speed <select id="speed">
         <option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="1" selected>1×</option>
         <option value="2">2×</option><option value="4">4×</option><option value="8">8×</option><option value="16">16×</option>
       </select></label>
@@ -90,9 +103,15 @@ ol, ul { list-style: none; margin: 0; padding: 0; }
       <span id="clock"></span>
       <button id="whole" hidden>Show the whole recording</button>
     </div>
+    <section id="compare" hidden>
+      <p id="run-a"><svg width="28" height="8" aria-hidden="true"><line y1="4" y2="4" x2="28" stroke="var(--ink)" stroke-width="2"/></svg> <span></span></p>
+      <p id="run-b"><svg width="28" height="8" aria-hidden="true"><line y1="4" y2="4" x2="28" stroke="var(--ink)" stroke-width="1.5" stroke-dasharray="4 3"/></svg> <span></span></p>
+      <label>Line up at <select id="moment"></select></label>
+      <label>Move B by <input id="shift" type="number" step="0.1"> s</label>
+    </section>
     <section id="lanes"><canvas aria-label="What the robot was doing over time"></canvas></section>
     <div id="charts"></div>
-    <p class="hint">Click a chart to go to that moment. Drag across one to zoom in. Space plays and pauses, the left and
+    <p class="hint"><span id="live-hint" hidden>Click a chart to stop at that moment while the recording goes on. Space stops following, and goes back to live. </span><span id="replay-hint">Click a chart to go to that moment. Space plays and pauses.</span> Drag across one to zoom in. The left and
       right arrows move by 1 s, or by 0.1 s with Shift. Vertical dashed lines are the test's steps. A gap in a line means
       there was no valid value.</p>
     <p id="notes"></p>
@@ -138,6 +157,10 @@ const make = (tag, text, name) => {
 // One child at a time: a call can't take a very long list as its arguments.
 const fill = (list, items) => { list.replaceChildren(); for (const item of items) list.append(item); };
 const run = JSON.parse($("data").textContent);
+const live = Boolean(run.live);  // conq live: the page gets the recording as it grows
+const both = Boolean(run.other);  // two runs: the first is A, and the timeline is A's
+let shift = 0, shown = [];        // seconds added to B's times, and the events of both on A's timeline
+let following = live, source = null, pointer = null;
 let rec, now = 0, hover = null, view = [0, 1], playing = false, lastFrame = 0, plots = [], drag = null, queued = false;
 
 const colour = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
@@ -145,12 +168,21 @@ const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const seconds = t => t.toFixed(1) + " s";
 
 // The last value at or before a moment, or null if there is none or it's old.
+function countUntil(times, t) {
+  let a = 0, b = times.length;
+  while (a < b) { const m = (a + b) >> 1; if (times[m] <= t) a = m + 1; else b = m; }
+  return a;
+}
 function valueAt(signal, t) {
-  let a = 0, b = signal.t.length;
-  while (a < b) { const m = (a + b) >> 1; if (signal.t[m] <= t) a = m + 1; else b = m; }
+  const a = countUntil(signal.t, t);
   return a && t - signal.t[a - 1] <= GAP ? signal.v[a - 1] : null;
 }
 const find = key => { for (const p of plots) for (const s of p.chart.signals) if (s.key === key) return s; return null; };
+
+const spanAt = (lane, t, spans = lane.spans) => {
+  const span = spans.findLast(s => s[0] <= t);
+  return span && t - span[1] <= lane.hold ? span : null;
+};
 
 // --- Drawing ---
 
@@ -171,7 +203,7 @@ function prepare(canvas, height) {
 const xOf = (t, width) => LEFT + (t - view[0]) / (view[1] - view[0]) * (width - LEFT - RIGHT);
 const tAt = (canvas, clientX) => {
   const box = canvas.getBoundingClientRect();
-  return clamp(view[0] + (clientX - box.left - LEFT) / (box.width - LEFT - RIGHT) * (view[1] - view[0]), 0, rec.duration);
+  return clamp(view[0] + (clientX - box.left - LEFT) / (box.width - LEFT - RIGHT) * (view[1] - view[0]), 0, duration());
 };
 function niceStep(range, count) {
   const raw = range / count, power = 10 ** Math.floor(Math.log10(raw));
@@ -182,8 +214,9 @@ function vertical(c, x, height, style, dash) {
   c.beginPath(); c.moveTo(x, 0); c.lineTo(x, height); c.stroke(); c.setLineDash([]);
 }
 function overlays(c, width, height) {
-  for (const [t, kind] of rec.events)
-    if (kind === "note" && t >= view[0] && t <= view[1]) vertical(c, xOf(t, width), height, colour("--soft"), [2, 4]);
+  for (const [t, kind, , name] of shown)
+    if (kind === "note" && t >= view[0] && t <= view[1])
+      vertical(c, xOf(t, width), height, colour(name === "B" ? "--axis" : "--soft"), [2, 4]);
   if (drag && drag.moved) {
     const a = xOf(drag.from, width), b = xOf(drag.to, width);
     c.globalAlpha = 0.15; c.fillStyle = colour("--s1"); c.fillRect(Math.min(a, b), 0, Math.abs(b - a), height); c.globalAlpha = 1;
@@ -192,9 +225,12 @@ function overlays(c, width, height) {
   if (now >= view[0] && now <= view[1]) vertical(c, xOf(now, width), height, colour("--ink"));
 }
 
-function domain(chart) {
-  let low = chart.zero ? 0 : Infinity, high = chart.zero ? 0 : -Infinity;
-  for (const s of chart.signals) for (const v of s.v) if (v !== null) { if (v < low) low = v; if (v > high) high = v; }
+// The lowest and highest value so far; low is above high while there are none.
+function widen(range, values) {
+  for (const v of values) if (v !== null) { if (v < range[0]) range[0] = v; if (v > range[1]) range[1] = v; }
+}
+function domain(chart, [low, high]) {
+  if (chart.zero) { low = Math.min(low, 0); high = Math.max(high, 0); }
   const missing = chart.span - (high - low);
   if (missing > 0) {
     if (chart.zero && low === 0) high += missing;
@@ -206,7 +242,9 @@ function domain(chart) {
 }
 
 function drawChart(plot) {
-  const height = 96, top = 6, bottom = height - 6, [low, high] = plot.domain;
+  plot.box.hidden = plot.range[0] > plot.range[1];
+  if (plot.box.hidden) return;
+  const height = 96, top = 6, bottom = height - 6, [low, high] = domain(plot.chart, plot.range);
   const [c, width] = prepare(plot.canvas, height);
   const yOf = v => bottom - (v - low) / (high - low) * (bottom - top);
   const step = niceStep(high - low, 4);
@@ -224,50 +262,62 @@ function drawChart(plot) {
     c.strokeStyle = colour("--bad"); c.setLineDash([6, 4]); c.beginPath(); c.moveTo(LEFT, y); c.lineTo(width, y); c.stroke();
     c.setLineDash([]); c.textAlign = "left"; c.fillStyle = colour("--soft"); c.fillText(plot.chart.limit_name, LEFT + 6, y + 9);
   }
-  plot.chart.signals.forEach((s, i) => {
-    c.strokeStyle = c.fillStyle = colour(COLOURS[i]); c.lineWidth = 2; c.lineJoin = "round";
+  const line = (s, i, moved, isB) => {
+    c.strokeStyle = colour(COLOURS[i]); c.lineWidth = isB ? 1.5 : 2; c.lineJoin = "round"; c.setLineDash(isB ? [4, 3] : []);
     c.beginPath();
     let pen = false, last = 0;
-    s.t.forEach((t, k) => {
-      const v = s.v[k];
-      if (v === null) { pen = false; return; }
-      const x = xOf(t, width), y = yOf(v);
+    // Only what's in view, and one value more on each side.
+    const end = Math.min(s.t.length, countUntil(s.t, view[1] - moved) + 1);
+    for (let k = Math.max(0, countUntil(s.t, view[0] - moved) - 1); k < end; k++) {
+      const t = s.t[k], v = s.v[k];
+      if (v === null) { pen = false; continue; }
+      const x = xOf(t + moved, width), y = yOf(v);
       if (!pen) {
         c.moveTo(x, y);
         // A value with gaps on both sides has no line, so mark it.
         if (k + 1 >= s.t.length || s.v[k + 1] === null) c.rect(x - 0.5, y - 0.5, 1, 1);
       } else { if (plot.chart.step) c.lineTo(x, last); c.lineTo(x, y); }
       pen = true; last = y;
-    });
-    c.stroke();
-  });
+    }
+    c.stroke(); c.setLineDash([]);
+  };
+  plot.chart.signals.forEach((s, i) => { if (s.other) line(s.other, i, shift, true); });
+  plot.chart.signals.forEach((s, i) => line(s, i, 0, false));
   overlays(c, width, height);
   c.restore();
   const at = hover ?? now;
   plot.chart.signals.forEach((s, i) => {
-    const v = valueAt(s, at);
-    plot.values[i].textContent = (s.name ? s.name + " " : "") + (v === null ? "no value" : `${+v.toFixed(2)} ${plot.chart.unit}`);
+    const show = v => v === null ? "no value" : `${+v.toFixed(2)} ${plot.chart.unit}`, v = show(valueAt(s, at));
+    plot.values[i].textContent = (s.name ? s.name + " " : "")
+      + (s.other ? `A ${v}, B ${show(valueAt(s.other, at - shift))}` : v);
   });
 }
 
 function drawLanes() {
-  const height = rec.lanes.length * (LANE + 18) + 20, canvas = $("lanes").querySelector("canvas");
+  const lanes = rec.lanes.filter(lane => lane.spans.length || lane.other?.length);
+  $("lanes").hidden = !lanes.length;
+  const row = 18 + LANE * (both ? 2 : 1);  // one bar for each run
+  const height = lanes.length * row + 20, canvas = $("lanes").querySelector("canvas");
   const [c, width] = prepare(canvas, height);
-  rec.lanes.forEach((lane, i) => {
-    const y = i * (LANE + 18);
+  lanes.forEach((lane, i) => {
+    const y = i * row;
     c.textAlign = "left"; c.fillStyle = colour("--soft"); c.fillText(lane.title, LEFT, y + 8);
-    c.save(); c.beginPath(); c.rect(LEFT, y, width - LEFT - RIGHT, LANE + 18); c.clip();
-    for (const [a, b, label, tone] of lane.spans) {
+    c.save(); c.beginPath(); c.rect(LEFT, y, width - LEFT - RIGHT, row); c.clip();
+    const bars = (spans, moved, top) => { for (const [from, to, label, tone] of spans) {
+      const a = from + moved, b = to + moved;
       if (b < view[0] || a > view[1]) continue;
       const x = Math.max(LEFT, xOf(a, width)), w = Math.max(2, Math.min(width - RIGHT, xOf(b, width)) - x);
-      c.fillStyle = colour("--" + tone); c.fillRect(x, y + 16, Math.max(1, w - 1), LANE);
+      c.fillStyle = colour("--" + tone); c.fillRect(x, top, Math.max(1, w - 1), both ? LANE - 2 : LANE);
       c.fillStyle = colour(tone === "bad" ? "--on-bad" : "--ink");
-      if (c.measureText(label).width + 10 < w) c.fillText(label, x + 5, y + 16 + LANE / 2);
-    }
-    const at = hover ?? now, span = lane.spans.findLast(s => s[0] <= at && at <= s[1]);
+      if (c.measureText(label).width + 10 < w) c.fillText(label, x + 5, top + LANE / 2);
+    } };
+    bars(lane.spans, 0, y + 16);
+    if (both) bars(lane.other, shift, y + 16 + LANE);
+    const at = hover ?? now, name = span => span ? span[2] : "–", a = name(spanAt(lane, at));
     c.restore();
     c.textAlign = "right"; c.fillStyle = colour("--ink");
-    c.fillText(span ? span[2] : "–", width - RIGHT, y + 8);
+    c.fillText(both ? `A ${a}, B ${name(spanAt(lane, at - shift, lane.other))}` : a, width - RIGHT, y + 8);
+    if (both) { c.fillText("A", LEFT - 6, y + 16 + LANE / 2); c.fillText("B", LEFT - 6, y + 16 + LANE * 1.5); }
   });
   c.fillStyle = colour("--soft");
   const step = niceStep(view[1] - view[0], Math.max(2, Math.floor(width / 110)));
@@ -295,7 +345,7 @@ function drawRobot() {
   $("ray").style.display = $("echo").style.display = shown;
   $("ray").setAttribute("y1", -26); $("ray").setAttribute("y2", reach);
   $("echo").setAttribute("y1", reach); $("echo").setAttribute("y2", reach);
-  $("robot-note").textContent = (turned === null ? "Heading unknown." : `Turned ${Math.abs(turned).toFixed(1)}° ${turned >= 0 ? "left" : "right"}.`)
+  $("robot-note").textContent = (both ? "Run A. " : "") + (turned === null ? "Heading unknown." : `Turned ${Math.abs(turned).toFixed(1)}° ${turned >= 0 ? "left" : "right"}.`)
     + (distance === null ? " No valid distance."
       : distance >= 400 ? " Nothing within 4 m ahead, the most it reports." : ` ${distance.toFixed(1)} cm to what's ahead.`)
     + " Its position isn't measured, so it isn't drawn.";
@@ -303,9 +353,9 @@ function drawRobot() {
 
 function markEvents() {
   let current = -1;
-  rec.events.forEach(([t], i) => { if (t <= now + 0.001) current = i; });
+  shown.forEach(([t], i) => { if (t <= now + 0.001) current = i; });
   [...$("events").children].forEach((li, i) => {
-    const name = `${rec.events[i][1]}${i <= current ? " past" : ""}${i === current ? " now" : ""}`;
+    const name = `${shown[i][1]}${i <= current ? " past" : ""}${i === current ? " now" : ""}`;
     if (li.className !== name) li.className = name;
   });
   const li = $("events").children[current];
@@ -322,16 +372,17 @@ function draw() {
   drawRobot();
   markEvents();
   $("seek").value = now;
-  $("clock").textContent = `${now.toFixed(1)} / ${seconds(rec.duration)}`;
-  $("whole").hidden = view[0] === 0 && view[1] === length();
+  $("clock").textContent = `${now.toFixed(1)} / ${seconds(duration())}`;
+  $("whole").hidden = following || !live && view[0] === 0 && view[1] === length();
 }
 const refresh = () => { if (!queued) { queued = true; requestAnimationFrame(draw); } };
 
 // --- Moving through the recording ---
 
-const length = () => Math.max(rec.duration, 0.1);
+const duration = () => both ? Math.max(rec.duration, rec.other.duration + shift) : rec.duration;
+const length = () => Math.max(duration(), 0.1);
 function go(t) {
-  now = clamp(t, 0, rec.duration);
+  now = clamp(t, 0, duration());
   const width = view[1] - view[0];
   if (now < view[0] || now > view[1]) {  // zoomed in: the view follows
     const start = clamp(now - width * 0.1, 0, length() - width);
@@ -340,7 +391,7 @@ function go(t) {
   refresh();
 }
 function play(on) {
-  if (on && now >= rec.duration) go(0);
+  if (on && now >= duration()) go(0);
   playing = on;
   $("play").textContent = on ? "Pause" : "Play";
   if (on) { lastFrame = performance.now(); requestAnimationFrame(tick); }
@@ -349,7 +400,7 @@ function tick(time) {
   if (!playing) return;
   go(now + Math.max(0, time - lastFrame) / 1000 * Number($("speed").value));
   lastFrame = time;
-  if (now >= rec.duration) play(false); else requestAnimationFrame(tick);
+  if (now >= duration()) play(false); else requestAnimationFrame(tick);
 }
 
 function listen(canvas) {
@@ -363,12 +414,14 @@ function listen(canvas) {
     const t = tAt(canvas, e.clientX);
     if (drag) { drag.to = t; drag.moved = drag.moved || Math.abs(e.clientX - drag.x) > 6; }
     hover = t;
+    pointer = [canvas, e.clientX];
     refresh();
   });
   canvas.addEventListener("pointerup", e => {
     if (!drag) return;
     const { from, to, moved } = drag;
     drag = null;
+    follow(false);
     if (e.pointerType !== "mouse") hover = null;
     if (moved && Math.abs(to - from) >= 0.2) { view = [Math.min(from, to), Math.max(from, to)]; go(view[0]); }
     else go(to);
@@ -377,16 +430,57 @@ function listen(canvas) {
   canvas.addEventListener("pointerleave", () => { if (!drag) { hover = null; refresh(); } });
 }
 
+function eventRow([t, , text, name]) {
+  const li = make("li"), button = make("button");
+  button.append(make("time", seconds(t)), make("span", name ? `${name}: ${text}` : text));
+  button.addEventListener("click", () => { follow(false); go(t); });
+  li.append(button);
+  return li;
+}
+
+// The texts that a live recording can still change.
+function describe() {
+  $("seek").max = duration();
+  const about = (name, { started, firmware: f, status }) =>
+    [name, started && started.slice(0, 16).replace("T", " ") + " UTC",
+      f.version && `firmware ${f.version} (${f.commit}), protocol ${f.protocol ?? 1}`, status && `test ${status}`]
+      .filter(Boolean).join(" · ");
+  if (both) {
+    $("run-a").querySelector("span").textContent = "A: " + about(`${run.run}, ${rec.name}`, rec);
+    $("run-b").querySelector("span").textContent = "B: " + about(`${run.other}, ${rec.other.name}`, rec.other);
+  } else $("about").textContent = about(run.run, rec);
+  $("events-box").hidden = !shown.length;
+  $("notes").textContent = both ? [notes(rec) && "A: " + notes(rec), notes(rec.other) && "B: " + notes(rec.other),
+    ...run.only.map((names, i) => names.length && `Only in ${"AB"[i]}, so not compared: ${names.join(", ")}.`)]
+    .filter(Boolean).join(" ") : notes(rec);
+}
+function notes(rec) {
+  const unknown = Object.entries(rec.unknown).map(([kind, n]) => `${kind} (${n})`).join(", ");
+  return (rec.newer_protocol ? "This recording is from a newer protocol than this conq knows, so some values may be missing or mean something else. Update conq. " : "")
+    + (rec.skipped ? `${rec.skipped} lines couldn't be read. ` : "")
+    + (rec.events_left_out ? `The list shows the ${live ? "last" : "first"} ${rec.events.length} events; ${rec.events_left_out} more are left out. ` : "")
+    + (unknown ? `Messages this page doesn't show: ${unknown}.` : "");
+}
+
+// Moves B along A's timeline.
+function moveB(by) {
+  shift = by;
+  $("shift").value = +by.toFixed(2);
+  shown = [...rec.events.map(e => [...e, "A"]), ...rec.other.events.map(([t, ...e]) => [t + by, ...e, "B"])]
+    .sort((x, y) => x[0] - y[0]);
+  fill($("events"), shown.map(eventRow));
+  describe();
+  view = [0, length()];
+  go(now);
+}
+
 function open(index) {
   play(false);
   rec = run.recordings[index];
+  shown = rec.events;
+  shift = 0;
   now = 0; hover = null; drag = null; view = [0, length()];
-  $("seek").max = rec.duration;
-  const f = rec.firmware;
-  $("about").textContent = [run.run, rec.started && rec.started.slice(0, 16).replace("T", " ") + " UTC",
-    f.version && `firmware ${f.version} (${f.commit}), protocol ${f.protocol ?? 1}`, rec.status && `test ${rec.status}`]
-    .filter(Boolean).join(" · ");
-  $("lanes").hidden = !rec.lanes.length;
+  describe();
   $("charts").replaceChildren();
   plots = rec.charts.map(chart => {
     const box = make("div", undefined, "chart"), head = make("div", undefined, "head"), canvas = make("canvas");
@@ -400,45 +494,116 @@ function open(index) {
     });
     box.append(head, canvas); $("charts").append(box);
     listen(canvas);
-    return { chart, canvas, values, domain: domain(chart) };
+    const range = [Infinity, -Infinity];
+    for (const s of chart.signals) { widen(range, s.v); if (s.other) widen(range, s.other.v); }
+    return { chart, box, canvas, values, range };
   });
-  fill($("events"), rec.events.map(([t, , text]) => {
-    const li = make("li"), button = make("button");
-    button.append(make("time", seconds(t)), make("span", text));
-    button.addEventListener("click", () => go(t));
-    li.append(button);
-    return li;
-  }));
-  $("events-box").hidden = !rec.events.length;
+  if (both) {
+    fill($("moment"), rec.moments.map(([label], i) => { const o = make("option", label); o.value = i; return o; }));
+    moveB(rec.moments[0][1] - rec.moments[0][2]);
+  } else fill($("events"), rec.events.map(eventRow));
   const marks = { passed: "✓", failed: "✗" };
-  fill($("checks"), rec.checks.map(([name, status, detail]) => {
+  fill($("checks"), rec.checks.map(([name, status, detail, statusB, detailB]) => {
+    if (both) {
+      const li = make("li", name), result = (run, status, detail) =>
+        make("small", `${run} ${marks[status] ?? "–"} ${[status || "no such check", detail].filter(Boolean).join(": ")}`);
+      li.append(result("A", status, detail), result("B", statusB, detailB));
+      return li;
+    }
     const li = make("li", `${marks[status] ?? "–"} ${name}${status === "passed" ? "" : ` (${status})`}`);
     if (detail) li.append(make("small", detail));
     return li;
   }));
   $("checks-box").hidden = !rec.checks.length;
-  const unknown = Object.entries(rec.unknown).map(([kind, n]) => `${kind} (${n})`).join(", ");
-  $("notes").textContent = (rec.newer_protocol ? "This recording is from a newer protocol than this conq knows, so some values may be missing or mean something else. Update conq. " : "")
-    + (rec.skipped ? `${rec.skipped} lines couldn't be read. ` : "")
-    + (rec.events_left_out ? `The list shows the first ${rec.events.length} events; ${rec.events_left_out} more are left out. ` : "")
-    + (unknown ? `Messages this page doesn't show: ${unknown}.` : "");
   refresh();
 }
 
+// --- Live ---
+
+function follow(on) {
+  following = live && on;
+  if (!following) return;
+  const span = Number($("window").value);
+  now = rec.duration;
+  view = span < Infinity ? [Math.max(0, now - span), Math.max(now, span)] : [0, length()];
+  if (hover !== null && pointer) hover = tAt(...pointer);  // the chart moves on under a pointer that rests
+  refresh();
+}
+const showState = (text, name) => { $("state").textContent = text; $("state").className = name; };
+
+// One message from conq: what the recording has gained since the last one.
+function grow(update) {
+  if (update.reset) {  // a new connection, or a new recording
+    run.run = update.run;
+    run.recordings[0] = structuredClone(empty);
+    following = true;
+    open(0);
+  }
+  Object.assign(rec, update.about);
+  for (const plot of plots) for (const s of plot.chart.signals) {
+    const gained = update.signals[s.key];
+    if (!gained) continue;
+    for (const t of gained[0]) s.t.push(t);
+    for (const v of gained[1]) s.v.push(v);
+    widen(plot.range, gained[1]);
+  }
+  for (const lane of rec.lanes) {
+    const gained = update.lanes[lane.title];
+    if (!gained) continue;
+    lane.spans.length = gained[0];  // the last span may have grown, so it comes again
+    for (const span of gained[1]) lane.spans.push(span);
+  }
+  rec.events_left_out += update.events_left_out;
+  for (const event of update.events) { rec.events.push(event); $("events").append(eventRow(event)); }
+  while (rec.events.length > run.max_events) { rec.events.shift(); $("events").firstChild.remove(); rec.events_left_out++; }
+  describe();
+  if (update.ended) { source.close(); showState("Ended", "over"); }
+  else if (update.quiet === null) showState("Waiting for the first message", "over");
+  else if (update.quiet > 1.5) showState(`No message for ${Math.floor(update.quiet)} s`, "quiet");
+  else showState("Live", "");
+  if (following) follow(true); else refresh();
+}
+const empty = live ? structuredClone(run.recordings[0]) : null;
+if (live) {
+  for (const id of ["window-box", "state", "live-hint"]) $(id).hidden = false;
+  for (const id of ["play", "speed-box", "replay-hint"]) $(id).hidden = true;
+  $("pick").closest("label").hidden = true;
+  document.querySelector("h1").textContent = "Robot live";
+  $("whole").textContent = "Back to live";
+  $("window").addEventListener("change", () => follow(true));
+  source = new EventSource("updates");
+  source.onmessage = e => grow(JSON.parse(e.data));
+  source.onerror = () => showState("conq has stopped, or can't be reached", "quiet");
+}
+
+if (both) {
+  $("compare").hidden = false;
+  $("about").hidden = true;
+  document.querySelector("h1").textContent = "Two runs compared";
+  $("moment").addEventListener("change", e => {
+    const [, a, b] = rec.moments[Number(e.target.value)];
+    moveB(a - b);
+    go(a);
+  });
+  $("shift").addEventListener("change", e => moveB(clamp(Number(e.target.value) || 0, -1e6, 1e6)));
+}
+
 run.recordings.forEach((r, i) => { const o = make("option", `${r.name} (${seconds(r.duration)})`); o.value = i; $("pick").append(o); });
-document.title = `${run.run} – robot replay`;
+document.title = live ? "Robot live" : `${run.run}${both ? ` and ${run.other}` : ""} – robot replay`;
 $("pick").addEventListener("change", e => open(Number(e.target.value)));
 $("play").addEventListener("click", () => play(!playing));
-$("seek").addEventListener("input", e => go(Number(e.target.value)));
-$("whole").addEventListener("click", () => { view = [0, length()]; refresh(); });
+$("seek").addEventListener("input", e => { follow(false); go(Number(e.target.value)); });
+$("whole").addEventListener("click", () => { if (live) follow(true); else { view = [0, length()]; refresh(); } });
 listen($("lanes").querySelector("canvas"));
 document.addEventListener("keydown", e => {
   if (e.target.closest("select, button, input")) {
     if (e.key !== " " || e.target.closest("select, button")) return;
   }
-  if (e.key === " ") play(!playing);
-  else if (e.key === "ArrowLeft" || e.key === "ArrowRight") go(now + (e.key === "ArrowLeft" ? -1 : 1) * (e.shiftKey ? 0.1 : 1));
-  else return;
+  if (e.key === " ") { if (live) follow(!following); else play(!playing); }
+  else if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+    follow(false);
+    go(now + (e.key === "ArrowLeft" ? -1 : 1) * (e.shiftKey ? 0.1 : 1));
+  } else return;
   e.preventDefault();
 });
 new ResizeObserver(refresh).observe($("charts"));
