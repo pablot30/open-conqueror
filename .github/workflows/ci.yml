@@ -49,6 +49,10 @@ jobs:
           version: 1.6.0
       - name: Units (names unique, and a new version for every changed unit)
         run: python3 scripts/dev.py units ${{ github.event_name == 'pull_request' && format('--base origin/{0}', github.base_ref) || '' }}
+      - name: Protocol (messages changed only with a new version, and match conq)
+        # On main it compares with the commit before, in case two pull requests
+        # that took the same number were merged without running CI in between.
+        run: python3 scripts/dev.py protocol --base ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || 'HEAD^1' }}
       - name: Install the pinned Arduino cores and libraries
         run: python3 scripts/dev.py setup
       - name: Build (T8 size limits, no warnings in our code)
