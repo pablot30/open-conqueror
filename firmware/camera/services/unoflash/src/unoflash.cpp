@@ -101,7 +101,11 @@ class Flasher {
     if (address + kPage > kUnoFlashLimit || !loadAddress(address)) {
       return false;
     }
-    uint8_t request[4 + kPage] = {kWritePage, 0, kPage, 'F'};
+    // The last of these is the memory type, normally 'F', which this bootloader
+    // ignores. Here it repeats the length: if one of the bytes gets lost, the
+    // bootloader reads its neighbour as the length, and must still wait for a whole
+    // page. With fewer it would find a wrong end and restart into an erased page.
+    uint8_t request[4 + kPage] = {kWritePage, 0, kPage, kPage};
     memcpy(request + 4, page, kPage);
     return command(request, sizeof(request), nullptr, 0) && matches(address, page, kPage);
   }

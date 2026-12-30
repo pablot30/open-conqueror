@@ -166,7 +166,9 @@ class FakeUno : public oc::UnoPort {
       return;
     }
     const uint8_t command = in_[0];
-    const size_t arguments = command == 0x55 ? 2 : command == 0x74 ? 3 : command == 0x64 ? 3 + kPage : 0;
+    // As in Optiboot 4.4: the first length byte and the memory type are ignored.
+    const size_t pageLength = in_.size() > 2 ? in_[2] : kPage;
+    const size_t arguments = command == 0x55 ? 2 : command == 0x74 ? 3 : command == 0x64 ? 3 + pageLength : 0;
     if (command == 0x64 && in_.size() == 4) {
       wroteLoader = wroteLoader || address_ >= 0x7E00;
       memset(&flash[address_], 0xFF, kPage);
@@ -185,11 +187,11 @@ class FakeUno : public oc::UnoPort {
     }
     const uint8_t inSync = 0x14, ok = 0x10;
     if (command == 0x64) {
-      memcpy(&flash[address_], &all[4], kPage / 2);
+      memcpy(&flash[address_], &all[4], pageLength / 2);
       if (!tick()) {
         return;
       }
-      memcpy(&flash[address_], &all[4], kPage);
+      memcpy(&flash[address_], &all[4], pageLength);
       if (!tick()) {
         return;
       }

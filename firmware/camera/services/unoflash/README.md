@@ -17,13 +17,13 @@ Test this unit on its own with `python scripts/dev.py test unoflash`.
 1. It asks the UNO's firmware for the bootloader with `{U,328}` ([#155](https://github.com/pablot30/open-conqueror/pull/155)). The UNO refuses while it drives. If nothing answers, it calls the bootloader directly, in case an earlier update was interrupted.
 2. It checks the chip and the bootloader, and writes nothing if they aren't the ones we know.
 3. It replaces the first page with a placeholder that sends every start back into the bootloader. Then it writes every other page, and the real first page last. This is the write order of [N2](../../../../docs/novelties/N2-a-half-written-image-never-runs.md). Each page is read back.
-4. If the bootloader misses a byte, it waits about 1 s and restarts, perhaps with a page already erased. So `unoflash` sends filler bytes until the bootloader answers, and writes that page again.
+4. If the bootloader misses a byte, it waits about 1 s and restarts, perhaps with a page already erased. So `unoflash` sends filler bytes until the bootloader answers, and writes that page again. The length in a write command is sent twice, in place of a byte the bootloader ignores, so that losing part of it can't end the command early.
 
 It never writes the bootloader's own area, from 0x7E00 on.
 
 ## The gap that remains
 
-If the power fails while the first page itself is being replaced, once at the start and once at the end, nothing on the UNO can answer. `updateUno()` then returns `kNoAnswer`, and a person has to flash the UNO over USB. The bootloader erases that page before its data arrives, so each gap lasts about 16 ms, estimated from the baud rate and the chip's write time. What the UNO does until then is undefined, so **the robot must stand still on the floor with nothing in its way during an update**.
+If the power fails while the first page itself is being replaced, once at the start and once at the end, nothing on the UNO can answer. `updateUno()` then returns `kNoAnswer`, and a person has to flash the UNO over USB. The bootloader erases that page before its data arrives, so each gap lasts about 16 ms, estimated from the baud rate and the chip's write time. A byte that arrives changed or twice, or several lost together, can open the same gap without a power cut, if it happens during those writes. What the UNO does until then is undefined, so **the robot must stand still on the floor with nothing in its way during an update**.
 
 ## The rehearsal
 
@@ -36,6 +36,8 @@ This code updated our real UNO firmware, through the factory bootloader, in sima
 | Finished by calling it again, with the whole flash correct and the new firmware answering | 93 |
 | Ended in the gap above, and reported it | 7 |
 | Any other ending | 0 |
+
+Losing one byte of the two first-page writes was tried too: 12 positions, among them each byte of the command itself, and every update finished without help.
 
 The moments weren't spread evenly: two in five were aimed at the gaps. The simulator isn't in the repo, so CI doesn't repeat this. The unit tests do run there, against a simpler model of the bootloader.
 
