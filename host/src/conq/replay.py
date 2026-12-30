@@ -1,5 +1,5 @@
 """Replaying a recording: turns the JSON Lines log of a session into one web
-page with every signal on one timeline (D9), or into CSV files for other tools.
+page with every signal on one timeline (D9), or into CSV files for other tools. It can also show two runs on the same charts.
 
 The page is a single file that needs nothing else: no internet, no server and
 nothing installed. Everything read here is untrusted: sizes are bounded, lines
@@ -392,6 +392,71 @@ def load(path: Path) -> dict[str, Any]:
     folder = run_folder(logs[0])
     reports = read_reports(folder)
     return {"run": folder.name, "recordings": [recording(log, reports.get(log.stem)) for log in logs]}
+
+
+# --- Comparing two runs ------------------------------------------------------
+
+def _named(texts: Iterable[tuple[float, str]]) -> dict[tuple[str, int], float]:
+    """Times by text and by how often that text came before, so that repeated steps pair up in order."""
+    seen: Counter[str] = Counter()
+    times = {}
+    for t, text in texts:
+        times[text, seen[text]] = t
+        seen[text] += 1
+    return times
+
+
+def moments(a: dict[str, Any], b: dict[str, Any]) -> list[list[Any]]:
+    """Where two recordings can be lined up, as [label, time in a, time in b]:
+    the test's steps that both have, the first command that moves the robot,
+    and the start. The best comes first."""
+    steps_a, steps_b = (_named((t, text) for t, kind, text in item["events"] if kind == "note") for item in (a, b))
+    found = [[text + (f" ({n + 1})" if n else ""), t, steps_b[text, n]]
+             for (text, n), t in steps_a.items() if (text, n) in steps_b]
+    first = [next((span[0] for lane in item["lanes"] if lane["title"] == "Command"
+                   for span in lane["spans"] if span[3] == ACTIVE), None) for item in (a, b)]
+    if None not in first:
+        found.append(["the first drive command", *first])
+    return found + [["the start of the recording", 0, 0]]
+
+
+def _pair(a: dict[str, Any], b: dict[str, Any]) -> dict[str, Any]:
+    """Recording a, with what b has for each chart, lane and check beside it."""
+    signals_a, signals_b = ({s["key"]: s for chart in item["charts"] for s in chart["signals"]} for item in (a, b))
+    lanes_a, lanes_b = ({lane["title"]: lane for lane in item["lanes"]} for item in (a, b))
+    none: dict[str, Any] = {"t": [], "v": []}
+    charts = []
+    for chart in CHARTS:
+        signals = [{"key": key, "name": name, "t": signals_a.get(key, none)["t"], "v": signals_a.get(key, none)["v"],
+                    "other": {k: signals_b.get(key, none)[k] for k in ("t", "v")}}
+                   for key, name in chart["signals"] if key in signals_a or key in signals_b]
+        if signals:
+            charts.append({**chart, "signals": signals})
+    lanes = [{"title": title, "hold": (lanes_a.get(title) or lanes_b[title])["hold"],
+              "spans": lanes_a[title]["spans"] if title in lanes_a else [],
+              "other": lanes_b[title]["spans"] if title in lanes_b else []}
+             for title in LANES if title in lanes_a or title in lanes_b]
+    checks_a, checks_b = ({key: item["checks"][int(i)] for key, i in
+                           _named((i, check[0]) for i, check in enumerate(item["checks"])).items()} for item in (a, b))
+    checks = [[key[0], *checks_a.get(key, ["", "", ""])[1:], *checks_b.get(key, ["", "", ""])[1:]]
+              for key in dict.fromkeys([*checks_a, *checks_b])]
+    other = {key: value for key, value in b.items() if key not in ("charts", "lanes", "checks")}
+    return {**a, "charts": charts, "lanes": lanes, "checks": checks, "other": other, "moments": moments(a, b)}
+
+
+def compare(a: dict[str, Any], b: dict[str, Any]) -> dict[str, Any]:
+    """Two runs as one: the recordings that both have, by test name. Two single
+    recordings are compared whatever their names are."""
+    ours, theirs = ({item["name"]: item for item in run["recordings"]} for run in (a, b))
+    if len(ours) == len(theirs) == 1:
+        pairs = [(a["recordings"][0], b["recordings"][0])]
+    else:
+        pairs = [(ours[name], theirs[name]) for name in ours if name in theirs]
+    if not pairs:
+        raise ReplayError(f"{a['run']} and {b['run']} have no test in common")
+    used_a, used_b = {x["name"] for x, _ in pairs}, {y["name"] for _, y in pairs}
+    return {"run": a["run"], "other": b["run"], "recordings": [_pair(x, y) for x, y in pairs],
+            "only": [[name for name in ours if name not in used_a], [name for name in theirs if name not in used_b]]}
 
 
 def page(run: dict[str, Any], connect: str = "'none'") -> str:
