@@ -2,22 +2,22 @@
 
 namespace oc {
 
-int32_t ServoRamp::towards(int32_t from, int32_t to, int32_t step) {
+int16_t ServoRamp::towards(int16_t from, int16_t to, int16_t step) {
   if (to > from) {
-    return ((to - from) > step) ? (from + step) : to;  // never overshoots
+    return ((to - from) > step) ? static_cast<int16_t>(from + step) : to;  // never overshoots
   }
-  return ((from - to) > step) ? (from - step) : to;
+  return ((from - to) > step) ? static_cast<int16_t>(from - step) : to;
 }
 
 void ServoRamp::setTarget(uint8_t panDeg, uint8_t tiltDeg, uint16_t speedDps) {
-  panTarget_ = static_cast<int32_t>(panDeg) * kHundredths;
-  tiltTarget_ = static_cast<int32_t>(tiltDeg) * kHundredths;
-  if (speedDps == 0U) {
-    step_ = 180 * kHundredths;  // more than the whole range: one step
+  panTarget_ = static_cast<int16_t>(panDeg * kHundredths);
+  tiltTarget_ = static_cast<int16_t>(tiltDeg * kHundredths);
+  if ((speedDps == 0U) || (speedDps > config::kServoMaxSpeedDps)) {
+    step_ = 180 * kHundredths;  // the whole range: one step
   } else {
     // degrees a second * 100 hundredths / frames a second; never less than 1
     // so a very slow speed still arrives.
-    step_ = static_cast<int32_t>((static_cast<uint32_t>(speedDps) * 100U) /
+    step_ = static_cast<int16_t>((static_cast<uint32_t>(speedDps) * 100U) /
                                  config::kServoFramesPerSecond);
     if (step_ < 1) {
       step_ = 1;
@@ -41,12 +41,12 @@ ServoRamp::Action ServoRamp::update(uint32_t frame) {
   }
   if (!settling_ && (pan_ == panTarget_) && (tilt_ == tiltTarget_)) {
     settling_ = true;
-    reachedFrame_ = frame;
+    reachedFrame_ = static_cast<uint16_t>(frame);
   }
   if (write) {
     return Action::kWrite;
   }
-  if (settling_ && ((frame - reachedFrame_) >= config::kServoSettleFrames)) {
+  if (settling_ && (static_cast<uint16_t>(static_cast<uint16_t>(frame) - reachedFrame_) >= config::kServoSettleFrames)) {
     active_ = false;
     settling_ = false;
     return Action::kRelease;
