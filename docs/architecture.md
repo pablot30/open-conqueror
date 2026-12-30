@@ -98,6 +98,7 @@ firmware/
         src/            its code
         tests/          its unit tests, run on the host computer
         sim/  hil/      only when someone builds them
+  camera/               the gateway: our ESP32-S3 firmware, an ESP-IDF project
   dongle/               the Wi-Fi dongle, a UNO R4 WiFi on the computer's side (decision 0011)
   testing/              the shared unit test harness
 host/                   Python package for the host computer: transports, protocol, client, the `conq` command
@@ -112,7 +113,7 @@ VERSION                 the product release's version (decision 0012)
 - **Each unit is laid out like an Arduino library.** We checked on 2026-11-11 that the Arduino build compiles a unit's `src/` and ignores its `tests/`, and that it reports the unit's version from `library.properties` in its JSON output. So every build log lists the version of every unit (D4).
 - **Unit tests live in the unit; robot tests live in `tests/robot/`,** because they test several units together. Each unit's README links to the robot tests that cover it.
 - **The command is `conq`,** short and clearly about the Conqueror. `oc` was rejected because it's already the name of OpenShift's command line tool.
-- `firmware/camera/` joins in stage 3.
+- `firmware/camera/` joined early, during stage 2 ([0017](decisions/0017-camera-board-in-parallel.md)).
 - **When a second robot type arrives,** firmware moves into a folder per robot, such as `robots/conqueror/` and `robots/<drone>/`. The protocol, host package, simulator and missions stay shared. Not before: we can't know the right split until there's a second robot.
 
 ### Supported systems
