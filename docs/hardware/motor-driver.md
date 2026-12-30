@@ -25,7 +25,7 @@ PWM therefore always alternates between drive and brake. The only way to coast i
 
 Retailer listings give a 1:48 gearbox: the motor turns 48 times for each turn of the output shaft, which trades speed for torque. ELEGOO publishes no voltage, current or speed ratings for these motors.
 
-Vendors of generic yellow 1:48 TT motors rate them at 3 to 6 V, and we don't know if ours are the same. The driver is fed from a battery that reaches 8.4 V, and the stock firmware's speed limit is the full PWM value of 255, so full speed may exceed the motors' rating. We should settle this before choosing a speed limit for our own firmware.
+Vendors of generic yellow 1:48 TT motors rate them at 3 to 6 V, and we don't know if ours are the same. The driver is fed from a battery that reaches 8.4 V, and the stock firmware's speed limit is the full PWM value of 255, so full speed may exceed the motors' rating. Until we know the real rating, our firmware keeps the motors' average voltage at or below 6 V (S10).
 
 ## Driver ratings
 
