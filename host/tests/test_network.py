@@ -26,6 +26,7 @@ class FakeCameraBoard:
         self.port = f"tcp:127.0.0.1:{self.server.getsockname()[1]}"
         self.heartbeat_s = heartbeat_s
         self.telemetry = telemetry
+        self.protocol = protocol.PROTOCOL_VERSION  # what it says when asked for the version
         self.extra = b""  # more messages to send with each heartbeat
         self.received = b""
         self.connections = 0
@@ -52,7 +53,7 @@ class FakeCameraBoard:
                     continue
                 self.received += data
                 if b"{V}" in data and not self.silent:
-                    self.client.sendall(b"{V,0.1.0,abc1234,8}")
+                    self.client.sendall(f"{{V,0.1.0,abc1234,{self.protocol}}}".encode("ascii"))
             except socket.timeout:
                 pass
             except OSError:
@@ -131,7 +132,8 @@ class NetworkLinkTests(unittest.TestCase):
         self.board.send(b"junk{K,0,12}more{" + b"x" * 200 + b"}")
         self.assertTrue(wait_until(lambda: robot.received(kind="K")))
         self.assertFalse(any("junk" in m.body or "xxx" in m.body for m in robot.received()))
-        self.assertEqual(robot.version(), {"version": "0.1.0", "commit": "abc1234", "protocol": "8"})
+        self.assertEqual(robot.version(), {"version": "0.1.0", "commit": "abc1234",
+                                           "protocol": str(protocol.PROTOCOL_VERSION)})
 
     def test_silence_is_a_lost_connection_and_it_opens_again(self) -> None:
         with mock.patch.object(network, "LINK_TIMEOUT_S", 0.3), mock.patch.object(network, "REOPEN_PERIOD_S", 0.1):

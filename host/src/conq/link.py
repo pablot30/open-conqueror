@@ -37,6 +37,10 @@ class PortError(Exception):
     pass
 
 
+class ProtocolError(PortError):
+    """The robot's firmware is too old for a command."""
+
+
 def usb_ports() -> list[dict[str, Any]]:
     """Serial ports with a USB vendor ID, which excludes Bluetooth and debug ports."""
     from serial.tools import list_ports
@@ -86,6 +90,7 @@ class Robot:
         self.via_network = network.is_network_port(port)
         self.via_dongle = not self.via_network and (is_dongle(port) if dongle is None else dongle)
         self.link: LinkStatus | None = None  # the dongle's latest report, or the network link's state
+        self.protocol_version: int | None = None  # the robot's, once it has said its version
         self.link_drops: list[float] = []  # times the Wi-Fi link lost the robot
         self._start = time.monotonic()
         self._lock = threading.Lock()
@@ -128,6 +133,11 @@ class Robot:
         return time.monotonic() - self._start
 
     def send(self, data: bytes) -> None:
+        """Sends a message, unless the robot is known to be too old to understand it."""
+        needed = protocol.needed_protocol(data)
+        if self.protocol_version is not None and self.protocol_version < needed:
+            raise ProtocolError(f"The robot's firmware is too old for this command: it speaks protocol "
+                                f"{self.protocol_version}, and the command needs {needed}. Flash the current firmware.")
         self._serial.write(data)
         self._record("tx", data.decode("ascii", errors="replace").strip("{}"))
 
@@ -155,6 +165,8 @@ class Robot:
                 self._log.flush()
         if self.on_message is not None:
             self.on_message(message)
+        if direction == "rx" and body.startswith("V,"):
+            self.protocol_version = protocol.reported_protocol(protocol.parse_message(body)[1])
         if direction == "rx" and body.startswith("W,"):
             self._track_link(protocol.parse_link_status(protocol.parse_message(body)[1]))
 
@@ -260,6 +272,14 @@ class Robot:
     # --- Commands ---
 
     def wait_until_ready(self) -> None:
+        """Waits until the robot talks, and makes sure it has said its version:
+        over USB it does so when it restarts, and over Wi-Fi it has to be asked.
+        So every recording holds the protocol it was made with."""
+        self._wait_for_telemetry()
+        if self.protocol_version is None and self.telemetry():
+            self.version()
+
+    def _wait_for_telemetry(self) -> None:
         """Over USB, waits for the restart that opening the port causes and the
         first telemetry. Over the dongle the robot doesn't restart: waits for
         telemetry, and says why if none comes. Over the robot's network, the
@@ -284,7 +304,9 @@ class Robot:
         return {"via": "network" if self.via_network else "dongle" if self.via_dongle else "usb",
                 "status": self.link.describe() if self.link else None,
                 "rssi_dbm": self.link.rssi_dbm if self.link else None,
-                "drops": [round(t, 2) for t in self.link_drops]}
+                "drops": [round(t, 2) for t in self.link_drops],
+                "protocol": {"robot": self.protocol_version, "conq": protocol.PROTOCOL_VERSION,
+                             "note": protocol.protocol_note(self.protocol_version)}}
 
     def dongle_version(self, timeout: float = 1.0) -> dict[str, str] | None:
         since = self.now()

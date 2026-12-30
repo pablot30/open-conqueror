@@ -60,6 +60,9 @@ def connect(args: argparse.Namespace) -> Robot:
     except PortError:
         robot.close()
         raise
+    note = protocol.protocol_note(robot.protocol_version)
+    if note:  # on stderr, so --json output stays one JSON object
+        print(f"Note: {note}", file=sys.stderr)
     return robot
 
 

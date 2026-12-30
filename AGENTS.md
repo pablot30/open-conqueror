@@ -74,6 +74,7 @@ For the reviewer of a pull request. Flag a change that breaks any of these:
 
 - Tests check behaviour, would fail if the code were wrong, and name the requirement IDs they cover.
 - A unit whose code changes gets a new version in its `library.properties`, and an entry in its `CHANGELOG.md` that says what changed, why, and which robot test backs it. `conq`, the camera board and the dongle have one changelog each (decision 0012).
+- A change to the messages between the robot and the computer gets a new protocol version, and older recordings stay readable (`firmware/README.md`, "Changing a message"). `dev.py protocol` checks the first part.
 
 ### Security and privacy
 

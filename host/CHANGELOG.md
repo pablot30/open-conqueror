@@ -4,6 +4,7 @@ One changelog for the whole host package. The newest change is on top, with the 
 
 ## 0.1.0.dev0, in development
 
+- **2026-12-30:** says when the robot speaks a newer or older protocol, and doesn't send a command the robot is too old for. Every recording holds the robot's version, and fields that a later protocol adds are ignored, so recordings stay readable (D4). *Robot test:* not needed; tested against a fake robot, and on the published recordings ([#164](https://github.com/pablot30/open-conqueror/issues/164)).
 - **2026-12-29:** `conq line` and `conq calibration`, for line tracking (F6, T5). Protocol 10. *Robot test:* passed on 2026-12-29, over Wi-Fi ([#135](https://github.com/pablot30/open-conqueror/pull/135)).
 - **2026-12-29:** `conq test` copies every run to the archive folder named in `CONQ_ARCHIVE` or `conq.local.ini`, so no log is lost (D8). *Robot test:* not needed ([#114](https://github.com/pablot30/open-conqueror/pull/114)).
 - **2026-12-29:** `conq turn` and `conq straight`, moves by angle and time (F19). Protocol 9. They wait for the gyro, because opening the USB port restarts the robot. *Robot test:* passed on 2026-12-29 ([#97](https://github.com/pablot30/open-conqueror/pull/97)).
