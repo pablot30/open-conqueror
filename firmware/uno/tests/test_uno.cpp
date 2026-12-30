@@ -90,6 +90,7 @@ void staysStopped(Source source) {
 void pressModeButton() {
   robot.modeButton = true;
   robot.run(50U);
+  CHECK(robot.stopped());  // already while it's held, not only once it's let go
   robot.modeButton = false;
 }
 

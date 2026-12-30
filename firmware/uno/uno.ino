@@ -129,9 +129,10 @@ oc::Rgb ledShown = {1U, 1U, 1U};  // not a real colour, so the first update is s
 
 oc::MotorOutput lastOutput = {false, 0, 0};
 
-// Sends a message only if it fits in the transmit buffer, so a frame never
+// Closes a message and sends it, only if it fits in the transmit buffer, so a frame never
 // waits on the serial port (T2). Returns whether it was sent.
-bool send(const oc::MessageWriter& message) {
+bool send(oc::MessageWriter& message) {
+  message.finish();
   const uint8_t length = message.length();
   // One more byte for the newline, which makes the output readable in a
   // serial monitor. Parsers ignore it, because it's outside the braces.
@@ -148,14 +149,12 @@ void sendVersion() {
   message.field(OC_FIRMWARE_VERSION);
   message.field(OC_GIT_COMMIT);
   message.field(kProtocolVersion);
-  message.finish();
   send(message);
 }
 
 void sendError() {
   oc::MessageWriter message('E');
   message.field(static_cast<int32_t>(1));  // 1: message not understood
-  message.finish();
   send(message);
 }
 
@@ -187,7 +186,6 @@ void sendTelemetry(uint32_t nowMs) {
   message.field(lastOutput.right);
   message.field(static_cast<int32_t>(battery.millivolts()));
   message.field(static_cast<int32_t>(faultFlags()));
-  message.finish();
   send(message);
 }
 
@@ -206,7 +204,6 @@ void sendHealth() {
   for (uint8_t i = 0U; i < oc::Diagnostics::kEventCount; ++i) {
     message.field(static_cast<int32_t>(diagnostics.status(static_cast<oc::EventId>(i))));
   }
-  message.finish();
   send(message);
 }
 
@@ -219,13 +216,37 @@ void sendIr(uint16_t address, uint8_t command, int32_t kind) {
   message.field(static_cast<int32_t>(address));
   message.field(static_cast<int32_t>(command));
   message.field(kind);
-  message.finish();
   send(message);
 }
 
-bool modeActive() {
-  return lineFollower.active() || avoider.active() || follower.active() || checker.active();
+// The mode with this number, of those built on SelfDrive.
+oc::SelfDrive& selfDrive(oc::ModeId mode) {
+  switch (mode) {
+    case oc::ModeId::kFollow:
+      return follower;
+    case oc::ModeId::kCheck:
+      return checker;
+    case oc::ModeId::kAvoid:
+    default:
+      return avoider;
+  }
 }
+
+// The one of them that is running, or null. At most one runs at a time.
+oc::SelfDrive* runningSelfDrive() {
+  if (avoider.active()) {
+    return &avoider;
+  }
+  if (follower.active()) {
+    return &follower;
+  }
+  if (checker.active()) {
+    return &checker;
+  }
+  return nullptr;
+}
+
+bool modeActive() { return lineFollower.active() || (runningSelfDrive() != nullptr); }
 
 // Another command takes over from whatever is running.
 void cancelRuns() {
@@ -242,6 +263,16 @@ void prepareLocalStart(uint32_t nowMs) {
   cancelRuns();
   safety.stop();
   safety.drive(0, 0, nowMs);
+}
+
+void startLocal(oc::ModeId mode, uint32_t nowMs) {
+  oc::SelfDrive& run = selfDrive(mode);
+  // The self-check starts without a floor too: it then checks everything but
+  // the tracks. It doesn't use the speed.
+  if (!run.active() && (!safety.noFloor() || (mode == oc::ModeId::kCheck))) {
+    prepareLocalStart(nowMs);
+    run.startLocal(oc::config::kSelfDriveDefaultSpeedPercent, nowMs);
+  }
 }
 
 // Hands the remote's request to the safety supervisor, like every other
@@ -262,21 +293,11 @@ void applyRemote(const oc::RemoteRequest& request, uint32_t nowMs) {
       lineFollower.startLocal(oc::config::kLineDefaultSpeedPercent, nowMs);
     }
   } else if (request.action == oc::RemoteAction::kStartAvoid) {
-    if (!avoider.active() && !safety.noFloor()) {
-      prepareLocalStart(nowMs);
-      avoider.startLocal(oc::config::kSelfDriveDefaultSpeedPercent, nowMs);
-    }
+    startLocal(oc::ModeId::kAvoid, nowMs);
   } else if (request.action == oc::RemoteAction::kStartFollow) {
-    if (!follower.active() && !safety.noFloor()) {
-      prepareLocalStart(nowMs);
-      follower.startLocal(oc::config::kSelfDriveDefaultSpeedPercent, nowMs);
-    }
+    startLocal(oc::ModeId::kFollow, nowMs);
   } else if (request.action == oc::RemoteAction::kStartCheck) {
-    // Without a floor too: it then checks everything but the tracks.
-    if (!checker.active()) {
-      prepareLocalStart(nowMs);
-      checker.startLocal(0U, nowMs);
-    }
+    startLocal(oc::ModeId::kCheck, nowMs);
   } else {
     // Nothing to do.
   }
@@ -333,23 +354,21 @@ void handle(const oc::Command& command, uint32_t nowMs) {
     case oc::CommandType::kLine:
       if (!lineFollower.active() && safety.noFloor()) {
         lineReport = {true, command.lineId, oc::LineResult::kNoFloor};  // S8: it starts by turning
-      } else if (!mover.active() && !avoider.active() && !follower.active() && !checker.active()) {
+      } else if (!mover.active() && (runningSelfDrive() == nullptr)) {
         lineFollower.request(command.lineId, command.lineSpeed, nowMs);  // a new run, or a resend (S3)
       }
       break;
     case oc::CommandType::kMode:
       if (!modeActive() && safety.noFloor() && (command.mode != oc::ModeId::kCheck)) {
         modeReport = {true, command.lineId, command.mode, oc::ModeResult::kNoFloor};
-      } else if (mover.active() || lineFollower.active()) {
-        // Something else is running, and only a drive or a stop ends it.
-      } else if ((command.mode == oc::ModeId::kAvoid) && !follower.active() && !checker.active()) {
-        avoider.request(command.lineId, command.lineSpeed, nowMs);
-      } else if ((command.mode == oc::ModeId::kFollow) && !avoider.active() && !checker.active()) {
-        follower.request(command.lineId, command.lineSpeed, nowMs);
-      } else if ((command.mode == oc::ModeId::kCheck) && !avoider.active() && !follower.active()) {
-        checker.request(command.lineId, command.lineSpeed, nowMs);
+      } else if (!mover.active() && !lineFollower.active()) {
+        oc::SelfDrive& wanted = selfDrive(command.mode);
+        const oc::SelfDrive* const running = runningSelfDrive();
+        if ((running == nullptr) || (running == &wanted)) {
+          wanted.request(command.lineId, command.lineSpeed, nowMs);
+        }
       } else {
-        // Another mode is running.
+        // Something else is running, and only a drive or a stop ends it.
       }
       break;
     case oc::CommandType::kCalibration:
@@ -399,7 +418,6 @@ void sendSensors() {
   message.field(static_cast<int32_t>(distance.status));
   message.field(static_cast<int32_t>(holdOutput.state));
   message.field(static_cast<int32_t>(holdOutput.correctionPermille));
-  message.finish();
   send(message);
 }
 
@@ -456,7 +474,6 @@ void sendMoveReport() {
   message.field(static_cast<int32_t>(moveReport.id));
   message.field(static_cast<int32_t>(moveReport.result));
   message.field(moveReport.turnedCdeg);
-  message.finish();
   if (send(message)) {
     moveReport.pending = false;
   }  // otherwise it tries again next frame
@@ -496,7 +513,6 @@ void sendLine(uint32_t frames) {
   for (uint8_t dark : position.dark) {
     message.field(static_cast<int32_t>(dark));
   }
-  message.finish();
   send(message);
 }
 
@@ -508,7 +524,6 @@ void sendLineReport() {
   oc::MessageWriter message('F');
   message.field(static_cast<int32_t>(lineReport.id));
   message.field(static_cast<int32_t>(lineReport.result));
-  message.finish();
   if (send(message)) {
     lineReport.pending = false;
   }
@@ -524,7 +539,6 @@ void sendMode(uint32_t frames, oc::ModeId mode, const oc::SelfDrive& run) {
   message.field(static_cast<int32_t>(run.phase()));
   message.field(static_cast<int32_t>(ranger.lastDistanceMm()));
   message.field(static_cast<int32_t>(run.distanceMm()));
-  message.finish();
   send(message);
 }
 
@@ -538,7 +552,6 @@ bool sendCheckReport() {
   message.field(static_cast<int32_t>(checker.untested()));
   message.field(static_cast<int32_t>(checker.leftPercent()));
   message.field(static_cast<int32_t>(checker.rightPercent()));
-  message.finish();
   return send(message);
 }
 
@@ -555,7 +568,6 @@ void sendModeReport() {
   message.field(static_cast<int32_t>(modeReport.id));
   message.field(static_cast<int32_t>(modeReport.mode));
   message.field(static_cast<int32_t>(modeReport.result));
-  message.finish();
   if (send(message)) {
     modeReport.pending = false;
   }
@@ -610,13 +622,9 @@ void updateModes(uint32_t nowMs, bool driveAllowed) {
       safety.stop();
     }
     if (step.result != oc::ModeResult::kNone) {
-      if (checking) {
-        modeReport = {true, checker.id(), oc::ModeId::kCheck, step.result};
-      } else if (avoiding) {
-        modeReport = {true, avoider.id(), oc::ModeId::kAvoid, step.result};
-      } else {
-        modeReport = {true, follower.id(), oc::ModeId::kFollow, step.result};
-      }
+      const oc::ModeId mode =
+          checking ? oc::ModeId::kCheck : (avoiding ? oc::ModeId::kAvoid : oc::ModeId::kFollow);
+      modeReport = {true, selfDrive(mode).id(), mode, step.result};
     }
   }
   echoArrived = false;
@@ -639,7 +647,6 @@ void sendCalibration() {
   for (uint16_t value : lineReadings.raw) {
     message.field(static_cast<int32_t>(value));
   }
-  message.finish();
   if (send(message)) {
     calibrationWanted = false;
   }

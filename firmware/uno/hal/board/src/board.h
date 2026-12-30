@@ -15,6 +15,10 @@ void init();
 // 255, negative is backward. enabled false puts the driver in standby.
 void setMotors(bool enabled, int16_t left, int16_t right);
 
+// Raw 10-bit reading of one analog pin, 0 for A0 to 5 for A5. Takes about
+// 0.1 ms. The Arduino core sets the converter up at power-on.
+uint16_t readAdc(uint8_t channel);
+
 // Raw 10-bit reading of the battery divider on A3.
 uint16_t readBatteryAdc();
 

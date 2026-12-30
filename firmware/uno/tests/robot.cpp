@@ -1,8 +1,10 @@
 #include "robot.h"
 
 #include <Arduino.h>
+#include <avr/io.h>
 #include <avr/wdt.h>
 
+#include <board.h>
 #include <gyro.h>
 #include <ir.h>
 #include <led.h>
@@ -19,20 +21,26 @@ void loop();
 SimulatedRobot robot;
 SimulatedSerial Serial;
 
+uint8_t PORTB = 0U;
+uint8_t DDRB = 0U;
+uint8_t PORTD = 0U;
+uint8_t DDRD = 0U;
+uint8_t PIND = 0U;
+uint8_t TCCR0A = 0x03U;  // the Arduino core starts Timer0 in fast PWM mode
+uint8_t OCR0A = 0U;
+uint8_t OCR0B = 0U;
+
 namespace {
 
 // docs/hardware/pin-map.md, written out again here on purpose: if board.cpp
 // and this file disagree, a test fails.
-const uint8_t kModeButton = 2U;
+const uint8_t kModeButton = 2U;    // D2 to D7 are bits 2 to 7 of port D
 const uint8_t kStandby = 3U;
-const uint8_t kPwmRight = 5U;
-const uint8_t kPwmLeft = 6U;
+const uint8_t kPwmRight = 5U;      // Timer0's output B
+const uint8_t kPwmLeft = 6U;       // Timer0's output A
 const uint8_t kForwardRight = 7U;
-const uint8_t kForwardLeft = 8U;
-const uint8_t kPinCount = 20U;
-
-bool output[kPinCount] = {};
-int level[kPinCount] = {};  // 0 to 255; a digital HIGH is 255
+const uint8_t kForwardLeft = 0U;   // D8 is bit 0 of port B
+const uint8_t kBatteryChannel = 3U;
 
 const uint32_t kStepUs = 1000U;
 const int kTransmitBuffer = 63;            // the Arduino core's 64 bytes hold 63
@@ -47,11 +55,20 @@ double turnDps = 0.0;
 bool pinged = false;
 std::vector<uint16_t> irPulses;
 
-int trackPwm(uint8_t pwmPin, uint8_t directionPin) {
-  if (!output[kStandby] || (level[kStandby] == 0) || !output[pwmPin] || !output[directionPin]) {
+bool isSet(uint8_t reg, uint8_t bit) { return ((reg >> bit) & 1U) != 0U; }
+
+bool driverOn() { return isSet(DDRD, kStandby) && isSet(PORTD, kStandby); }
+
+// The level of a PWM pin, 0 to 255. In fast PWM the timer never gives 0: its
+// shortest pulse is one step in 256 (ATmega328P datasheet, "Fast PWM Mode").
+int pwmOf(uint8_t pin, uint8_t timerOutput, uint8_t compare) {
+  if (!isSet(DDRD, pin)) {
     return 0;  // the driver's pull-downs keep it off
   }
-  return (level[directionPin] != 0) ? level[pwmPin] : -level[pwmPin];
+  if (isSet(TCCR0A, timerOutput)) {
+    return (compare == 0U) ? 1 : compare;
+  }
+  return isSet(PORTD, pin) ? 255 : 0;
 }
 
 void lookAtMotors() {
@@ -64,11 +81,9 @@ void lookAtMotors() {
   }
 }
 
-void setPin(uint8_t pin, int value) {
-  if (pin < kPinCount) {
-    level[pin] = value;
-    lookAtMotors();
-  }
+// The MODE button has a pull-up and reads low when pressed.
+void setButtonPin() {
+  PIND = static_cast<uint8_t>(robot.modeButton ? 0U : _BV(kModeButton));
 }
 
 // How fast a track pulls: nothing below a threshold. The numbers here are
@@ -97,7 +112,11 @@ void advance(uint32_t us) {
 
 // --- The robot, as the tests use it ---
 
-void SimulatedRobot::powerOn() { setup(); }
+void SimulatedRobot::powerOn() {
+  setButtonPin();
+  setup();
+  lookAtMotors();
+}
 
 void SimulatedRobot::run(uint32_t ms) {
   const uint32_t startUs = nowUs;
@@ -106,7 +125,9 @@ void SimulatedRobot::run(uint32_t ms) {
       send(repeated);
       sendAgainUs = nowUs + 100000U;
     }
+    setButtonPin();
     loop();
+    lookAtMotors();
     advance(kStepUs);
   }
 }
@@ -137,9 +158,15 @@ void SimulatedRobot::repeatKey() {
   irPulses.push_back(562U);
 }
 
-int SimulatedRobot::left() const { return trackPwm(kPwmLeft, kForwardLeft); }
-int SimulatedRobot::right() const { return trackPwm(kPwmRight, kForwardRight); }
-bool SimulatedRobot::standby() const { return !output[kStandby] || (level[kStandby] == 0); }
+int SimulatedRobot::left() const {
+  const int pwm = pwmOf(kPwmLeft, COM0A1, OCR0A);
+  return !(driverOn() && isSet(DDRB, kForwardLeft)) ? 0 : (isSet(PORTB, kForwardLeft) ? pwm : -pwm);
+}
+int SimulatedRobot::right() const {
+  const int pwm = pwmOf(kPwmRight, COM0B1, OCR0B);
+  return !(driverOn() && isSet(DDRD, kForwardRight)) ? 0 : (isSet(PORTD, kForwardRight) ? pwm : -pwm);
+}
+bool SimulatedRobot::standby() const { return !driverOn(); }
 
 std::vector<std::string> SimulatedRobot::messages(const std::string& start) const {
   std::vector<std::string> found;
@@ -159,29 +186,6 @@ std::vector<std::string> SimulatedRobot::messages(const std::string& start) cons
 }
 
 // --- The Arduino core and the watchdog ---
-
-void pinMode(uint8_t pin, uint8_t mode) {
-  if (pin < kPinCount) {
-    output[pin] = (mode == OUTPUT);
-    lookAtMotors();
-  }
-}
-void digitalWrite(uint8_t pin, uint8_t value) { setPin(pin, (value == LOW) ? 0 : 255); }
-void analogWrite(uint8_t pin, int value) { setPin(pin, value); }
-
-int digitalRead(uint8_t pin) {
-  // The MODE button has a pull-up and reads low when pressed.
-  return ((pin == kModeButton) && robot.modeButton) ? LOW : HIGH;
-}
-
-int analogRead(uint8_t pin) {
-  if (pin != A3) {
-    return 0;
-  }
-  // 10 kOhm over 1.5 kOhm, against 5 V.
-  return (robot.batteryAdc >= 0) ? robot.batteryAdc
-                                 : static_cast<int>(((robot.batteryVolts * 1.5) / 11.5) * (1023.0 / 5.0));
-}
 
 uint32_t millis() { return robot.nowUs / 1000U; }
 uint32_t micros() { return robot.nowUs; }
@@ -222,6 +226,17 @@ void wdt_reset() { watchdogFedUs = robot.nowUs; }
 // --- The units' hardware code: what each *_hw.cpp does on the real robot ---
 
 namespace oc {
+
+namespace board {
+uint16_t readAdc(uint8_t channel) {
+  if (channel != kBatteryChannel) {
+    return 0U;
+  }
+  // 10 kOhm over 1.5 kOhm, against 5 V.
+  return static_cast<uint16_t>(
+      (robot.batteryAdc >= 0) ? robot.batteryAdc : static_cast<int>(((robot.batteryVolts * 1.5) / 11.5) * (1023.0 / 5.0)));
+}
+}  // namespace board
 
 namespace gyro_hw {
 bool begin() { return robot.gyroAnswers; }

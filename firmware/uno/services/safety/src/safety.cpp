@@ -4,17 +4,18 @@ namespace oc {
 
 namespace {
 
+// In 16 bits, which is enough for 100 percent of the highest limit, 255, and
+// for the trim: 60 permille of it.
 int16_t scale(int8_t percent, uint16_t pwmLimit) {
-  const int32_t pwm = (static_cast<int32_t>(percent) * static_cast<int32_t>(pwmLimit)) / 100;
-  return static_cast<int16_t>(pwm);
+  return static_cast<int16_t>((percent * static_cast<int16_t>(pwmLimit)) / 100);
 }
 
-int32_t clampPwm(int32_t pwm, uint16_t pwmLimit) {
-  const int32_t limit = static_cast<int32_t>(pwmLimit);
+int16_t clampPwm(int16_t pwm, uint16_t pwmLimit) {
+  const int16_t limit = static_cast<int16_t>(pwmLimit);
   if (pwm > limit) {
     return limit;
   }
-  return (pwm < -limit) ? -limit : pwm;
+  return (pwm < -limit) ? static_cast<int16_t>(-limit) : pwm;
 }
 
 }  // namespace
@@ -72,15 +73,15 @@ MotorOutput SafetySupervisor::update(uint32_t nowMs, uint16_t pwmLimit, bool dri
   if (pwmLimit > 255U) {
     pwmLimit = 255U;
   }
-  int32_t left = scale(leftPercent_, pwmLimit);
-  int32_t right = scale(rightPercent_, pwmLimit);
+  int16_t left = scale(leftPercent_, pwmLimit);
+  int16_t right = scale(rightPercent_, pwmLimit);
   if ((state_ == DriveState::kDriving) && ((leftPercent_ != 0) || (rightPercent_ != 0))) {
-    const int32_t trim = (static_cast<int32_t>(trimPermille_) * static_cast<int32_t>(pwmLimit)) / 1000;
-    left = clampPwm(left - trim, pwmLimit);
-    right = clampPwm(right + trim, pwmLimit);
+    const int16_t trim = static_cast<int16_t>((trimPermille_ * static_cast<int16_t>(pwmLimit)) / 1000);
+    left = clampPwm(static_cast<int16_t>(left - trim), pwmLimit);
+    right = clampPwm(static_cast<int16_t>(right + trim), pwmLimit);
   }
-  output.left = static_cast<int16_t>(left);
-  output.right = static_cast<int16_t>(right);
+  output.left = left;
+  output.right = right;
   return output;
 }
 

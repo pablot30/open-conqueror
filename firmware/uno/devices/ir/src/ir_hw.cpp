@@ -54,7 +54,7 @@ void onEdge(bool high, uint32_t atUs) {
 }  // namespace
 
 void begin() {
-  pinMode(kReceiverPin, INPUT);
+  DDRB &= static_cast<uint8_t>(~_BV(DDB1));  // D9 is PB1, an input
   pinchange::attach(kReceiverPin, onEdge);
 }
 

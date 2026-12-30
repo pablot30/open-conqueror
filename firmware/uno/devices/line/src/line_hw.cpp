@@ -2,15 +2,15 @@
 // from docs/hardware/pin-map.md, sides checked on our robot.
 #include "line.h"
 
-#include <Arduino.h>
 #include <avr/eeprom.h>
+#include <avr/io.h>
+#include <board.h>
 
 namespace oc {
 namespace line_hw {
 
 namespace {
 
-const uint8_t kPins[kLineSensorCount] = {A2, A1, A0};  // left, middle, right
 uint8_t* const kEepromStart = reinterpret_cast<uint8_t*>(0);
 
 uint8_t pending[kLineRecordSize];
@@ -21,7 +21,8 @@ uint8_t written = kLineRecordSize;  // nothing to write
 LineReadings read() {
   LineReadings readings = {{0U, 0U, 0U}};
   for (uint8_t i = 0U; i < kLineSensorCount; ++i) {
-    readings.raw[i] = static_cast<uint16_t>(analogRead(kPins[i]));
+    // Left, middle and right are on A2, A1 and A0.
+    readings.raw[i] = board::readAdc(static_cast<uint8_t>((kLineSensorCount - 1U) - i));
   }
   return readings;
 }
