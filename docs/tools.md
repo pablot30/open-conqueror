@@ -166,6 +166,8 @@ The page is a single file, `build/replay/<run>.html`, or wherever `--out` says. 
 
 Times are when the computer received each message. In the increment 2 recordings that is within 0.1 s of the robot's own clock. The page shows a gap where there was no valid value for 2.5 s or more, or where the robot marked the value as not valid. The battery's mark comes only once a second since protocol 8, so its gaps can start and end up to a second late.
 
+The page also shows the modes whose firmware still waits for its robot test: obstacle avoidance, follow, the self-check and the no-floor stop (protocols 11 to 14). While such a mode runs, the distance chart shows the last ping beside the median that the mode uses. A ping that stops being valid can show for up to a second longer.
+
 **Comparing two runs** shows what a change did. The first run, A, is drawn with solid lines, and the second, B, with dashed ones. Run folders are matched by test name, and the page lists the tests that only one of them has. It lines both up at the first test step they share, or else at the first drive command. You can pick another moment, or move B by hand. Later steps can still drift apart when a test waits for a person, so line up again at the step you care about.
 
 For other tools, `--csv FOLDER` also writes each recording as a CSV file, with the time in seconds in the first column and one column per signal. A cell is empty when that signal had no new value at that moment.
