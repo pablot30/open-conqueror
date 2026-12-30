@@ -11,10 +11,11 @@ The SessionStart hook has already put `python scripts/dev.py status` in your con
    - research reports in `docs/research/weekly/`.
 2. **Check what needs the maintainer:**
    - open `decision` issues;
-   - pull requests ready to merge after a clean review;
+   - robot work whose robot check passed, ready for the maintainer to merge;
    - draft pull requests waiting for a robot check;
    - Dependabot pull requests, which follow `AGENTS.md`.
-3. **Brief the maintainer** in their language, in under 20 lines:
+3. **Merge what doesn't need the maintainer:** changes to tools and documents, once CI passes and Codex has reviewed with no findings left open (decision 0017). Say what you merged in the brief.
+4. **Brief the maintainer** in their language, in under 20 lines:
    - what happened;
    - what waits for them, most important first;
    - a proposed plan for this session: decisions, merges, a robot session if drafts are waiting, and which issues to make ready.

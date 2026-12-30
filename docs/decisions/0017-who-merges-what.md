@@ -1,0 +1,33 @@
+# 0017: Who merges what, decided by risk
+
+**Date:** 2026-12-30. **Status:** accepted. Replaces the merge step of [0013](0013-review-by-the-other-vendor.md); its review by the other vendor stays.
+
+## Context
+
+- Until now agents committed and pushed only when asked, and the maintainer merged every pull request except Dependabot's, usually without reading the diff ([0013](0013-review-by-the-other-vendor.md), [0015](0015-roles-and-rhythm.md)).
+- The maintainer's attention is the scarcest resource ([0016](0016-a-lighter-rhythm.md)). Pull requests waited for a merge that added no check of its own, and the maintainer lost track of why they were open.
+- What the maintainer alone can add is a test on the real robot, and the project's direction.
+
+## Decision
+
+The maintainer agreed to this rule on 2026-12-30:
+
+- **Agents may open draft pull requests without asking.**
+- **Changes to tools and documents are merged without the maintainer** once the checks and Codex's review pass.
+- **Anything that changes what the robot does or touches safety** stays a draft until its robot test passes, and the maintainer merges it.
+- **Decisions about direction** stay with the maintainer.
+
+## How we read the edge cases
+
+These are the agents' reading, not the maintainer's words. The maintainer can change any of them.
+
+- Code on the computer that makes the robot move, or that flashes it, counts as robot work.
+- So does a pull request that mixes robot work with tools or documents.
+- If Codex hasn't reviewed the pull request, or its findings are still open, it isn't ready to merge.
+- A document that sets a requirement, a rule or a direction is merged only after the maintainer has made that decision.
+
+## Consequences
+
+- An agent's mistake in a tool or a document can reach `main` without the maintainer seeing it. That's accepted: a revert undoes it, and nothing on the robot changes.
+- Dependabot's pull requests keep their own rule in `AGENTS.md`.
+- The scheduled agents still don't merge. An interactive session merges their tool and document changes. How builders and the project's other sessions share work isn't decided yet.

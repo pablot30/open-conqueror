@@ -58,5 +58,5 @@ GitHub's GraphQL API isn't available, so `gh pr` and `gh issue` commands may fai
 
 ## Never
 - Flash the robot or touch hardware. You can't, and only the maintainer may.
-- Merge, force-push, push to `main`, or mark a draft ready.
+- Merge, force-push, push to `main`, or mark a draft ready. An interactive session merges tools and documents, and the maintainer merges robot work (decision 0017).
 - Install tools beyond what the repo's own setup installs.
