@@ -52,6 +52,8 @@ foreach(UNIT_DIR ${UNIT_DIRS})
   endif()
   add_executable(${UNIT}_tests main.cpp ${UNIT_TESTS} ${UNIT_SOURCES})
   target_include_directories(${UNIT}_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${UNIT_INCLUDE_DIRS})
+  # So a test can read a file of examples next to it.
+  target_compile_definitions(${UNIT}_tests PRIVATE OC_UNIT_TESTS_DIR="${UNIT_DIR}/tests")
   if(MSVC)
     target_compile_options(${UNIT}_tests PRIVATE /W4 /WX)
   else()

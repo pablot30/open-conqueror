@@ -71,6 +71,15 @@ This is protocol version 11. Messages are short text inside braces, at 9600 baud
 
 **Link budget.** At 9600 baud the link carries about 960 bytes a second, and the robot's messages should use at most half, so the Wi-Fi bridge, which runs at the same speed, keeps headroom. Since protocol 8 the slow-changing fields (longest frame time, battery status) are in the once-a-second health message, telemetry's `ms` wraps at 65536, and the sensor message comes 4 times a second. The move result is at most 17 bytes, once a move. Typical use, from the message lengths seen on the robot: about 38%. With every field at its widest at once and two IR codes a second: about 51%, which needs a broken battery reading (5-digit millivolts) to happen; with a working one, about 48%. While tracking a line, the line messages (typically 23 bytes) replace half of telemetry and most sensor messages, which comes to about 47% (calculated, not measured).
 
+**Changing a message.** Other programs read these messages, and so do old recordings, so every change a computer could notice gets a new protocol version, in `uno.ino`, `host/src/conq/protocol.py` and above. That includes how often a message comes and what a number means.
+
+- **The next number goes to whoever merges first.** A pull request takes the base branch's number plus one. If another one merges before it, it moves up.
+- **Add, don't reuse.** New fields go at the end of a message, where older readers ignore them, and new meanings get new numbers. Telemetry is the exception: with one or two more fields it would look like protocols 1 to 7, so a new value goes in another message.
+- **`python scripts/dev.py protocol --base origin/main` checks it,** and so does CI: it fails if the messages differ from the base without a higher number, if `conq` has no name for a number the firmware sends, or if this page doesn't describe a message. [commands.txt](uno/services/link/tests/commands.txt) lists commands and what the firmware makes of them; a new command adds its examples there.
+- **It reads names, not meanings.** Renaming what fills a field counts as a change, and a value that changes inside a unit under the same name doesn't show. Unit tests and review cover that.
+
+`conq` says so when the robot speaks another version, and so does the replay page for a recording.
+
 ## How it runs
 
 The firmware does its work in **frames of 10 ms** (T1), timed by `micros()`. Each frame reads the link, the IR remote and the MODE button, reads the gyro, runs a move if there is one, works out heading hold's correction, updates the safety supervisor and the motors, and reports to diagnostics. The battery is sampled every 2nd frame, telemetry goes out every 10th and health every 100th. If a frame's work takes longer than 5 ms (T2), the `frame overrun` event fails; if the firmware falls a whole frame behind, the missed frames are skipped and counted, not run late in a burst.

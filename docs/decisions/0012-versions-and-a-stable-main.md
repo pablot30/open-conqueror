@@ -65,3 +65,11 @@ A version number says that a unit changed, but not what or why. The maintainer w
 - **`dev.py units` checks it.** It warns at first, because several pull requests that wait for a robot test were written before this. They add their entries, with the test's result, before they merge. Then #161 makes the check fail.
 
 Versions from before this date were filled in from the git history, the pull requests and the test reports. Where nothing was recorded, the entry says so.
+
+## Update, 2026-12-30: CI checks the protocol version
+
+The protocol version was a number to remember, and it was forgotten: a robot test still expected 8 when the firmware reported 10, and two open pull requests had both taken 11. Any behaviour a program can observe ends up being relied on ([Hyrum's law](https://www.hyrumslaw.com/)), so now a check guards it (#164):
+
+- **`dev.py protocol --base` fails if the messages differ from the base branch and the number isn't higher.** It compares with the tip of the base, so of two pull requests with the same number, the second one fails once the first has merged.
+- **It reads the firmware's source** and compares it with the base, so there's no list of messages to keep up to date. It is strict: a false alarm costs a number, and a missed change costs a broken reader. A description that generates both sides (D13) still waits for its trigger in `docs/architecture.md`.
+- **Numbers are given in the order of merging,** and a pull request that waits moves up. How to change a message is in [firmware/README.md](../../firmware/README.md#protocol).
