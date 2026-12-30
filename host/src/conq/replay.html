@@ -155,6 +155,7 @@ ol, ul { list-style: none; margin: 0; padding: 0; }
 "use strict";
 {
 const GAP = 2.5;      // seconds without a new value before the page shows none, as in replay.py
+const MAX_READINGS = 1000;  // drawn of one scan, whatever a recording holds
 const LEFT = 48, RIGHT = 10, LANE = 24;
 const COLOURS = ["--s1", "--s2", "--s3"];
 const $ = id => document.getElementById(id);
@@ -366,10 +367,10 @@ function drawRobot() {
 // The readings, up to this moment, of the last scan that had begun by then.
 function scanAt(angles, distances, t) {
   const end = countUntil(angles.t, t);
-  let start = end - 1;
-  // A new scan starts at 0 again, or after a pause.
-  while (start > 0 && angles.t[start] - angles.t[start - 1] <= GAP && angles.v[start - 1] < angles.v[start] + 90) start--;
-  return angles.v.slice(Math.max(0, start), end).map((angle, i) => [angle, distances?.v[start + i] ?? null]);
+  let start = end;
+  // An empty angle separates two scans. A whole scan has about 120 readings.
+  while (start > 0 && end - start < MAX_READINGS && angles.v[start - 1] !== null) start--;
+  return angles.v.slice(start, end).map((angle, i) => [angle, distances?.v[start + i] ?? null]);
 }
 
 function drawMap() {

@@ -140,6 +140,7 @@ class Decoder:
         self._health: dict[str, int] = {}
         self._battery_status = 0  # valid, until the robot says otherwise
         self._distance_valid = True  # the same for the ultrasonic
+        self._scan_t: float | None = None  # the running scan's last reading
 
     # Building blocks
 
@@ -256,15 +257,23 @@ class Decoder:
         # Only the sensor message says whether pings are valid, once a second while a mode runs.
         self.value("distance_cm", t, distance_mm / 10 if self._distance_valid and distance_mm > 0 else None)
         self.value("filtered_cm", t, filtered_mm / 10 if filtered_mm > 0 else None)
-        if mode == modes.MODE_SCAN and phase > 1:
+        if mode != modes.MODE_SCAN or phase == 1:
+            self._scan_t = None  # the next reading begins a new scan
+        else:
             angle = modes.numbers(values[5:], 1)
             if angle is None:
                 return False
             # Always both, so that the map can pair them by their place in the list.
+            # Nothing in both separates two scans.
+            fresh = self._scan_t is None or t - self._scan_t > GAP_S
             for key, value in (("scan_angle_deg", angle[0]), ("scan_distance_cm", distance_mm / 10 or None)):
                 times, readings = self.series.setdefault(key, ([], []))
+                if fresh and times:
+                    times.append(t)
+                    readings.append(None)
                 times.append(t)
                 readings.append(value)
+            self._scan_t = t
         return True
 
     def _mode_result(self, t: float, values: list[str]) -> bool:
@@ -272,6 +281,7 @@ class Decoder:
         if m is None:
             return False
         _, mode, result = m
+        self._scan_t = None
         self.event(t, "result", f"{modes.mode_name(mode).capitalize()} ended: "
                                 f"{modes.MODE_RESULTS.get(result, f'result {result}')}")
         return True
