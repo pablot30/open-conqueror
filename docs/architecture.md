@@ -95,6 +95,7 @@ firmware/
       <unit>/           one folder per unit, such as services/battery/
         README.md       what it does, the requirements and checks it covers, its interface
         library.properties   its name and version
+        CHANGELOG.md    what changed in each version, why, and its robot test (decision 0012)
         src/            its code
         tests/          its unit tests, run on the host computer
         sim/  hil/      only when someone builds them
@@ -102,6 +103,7 @@ firmware/
   testing/              the shared unit test harness
 host/                   Python package for the host computer: transports, protocol, client, the `conq` command
   tests/                its unit tests
+  CHANGELOG.md          one changelog for all of conq
 tests/robot/            robot tests, run by `conq` against a real robot or the simulator
 scripts/dev.py          build, test, lint, upload
 docs/                   vision, requirements, architecture, decisions, notebook, hardware

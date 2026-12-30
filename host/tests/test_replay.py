@@ -1,0 +1,189 @@
+"""The replay page's data: what a recording decodes to, and that untrusted
+recordings can't break it. Covers D8 and D9."""
+
+import contextlib
+import csv
+import io
+import json
+import re
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from conq import cli, replay
+
+ROOT = Path(__file__).resolve().parents[2]
+INCREMENT_2 = ROOT / "docs" / "test-reports" / "2026-11-20-increment-2"
+
+
+def lines(*rows: tuple[float, str, str]) -> str:
+    return "".join(json.dumps({"t": t, "dir": d, "msg": m}) + "\n" for t, d, m in rows)
+
+
+class ReplayCase(unittest.TestCase):
+    def setUp(self) -> None:
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.folder = Path(temp.name) / "run"
+        (self.folder / "logs").mkdir(parents=True)
+
+    def record(self, text: str, name: str = "drive") -> Path:
+        path = self.folder / "logs" / f"{name}.jsonl"
+        path.write_text(text, encoding="utf-8")
+        return path
+
+    def decode(self, *rows: tuple[float, str, str]) -> dict:
+        return replay.recording(self.record(lines(*rows)))
+
+
+def signal(item: dict, key: str) -> list:
+    return next(s for c in item["charts"] for s in c["signals"] if s["key"] == key)["v"]
+
+
+def lane(item: dict, title: str) -> list:
+    return next(row for row in item["lanes"] if row["title"] == title)["spans"]
+
+
+class DecodeTests(ReplayCase):
+    def test_telemetry_becomes_signals_and_states(self) -> None:
+        item = self.decode((1.0, "rx", "T,100,0,0,0,7400,0"), (1.1, "rx", "T,200,1,85,-77,7300,0"),
+                           (1.2, "rx", "T,300,1,85,-77,7300,0"))
+        self.assertEqual(signal(item, "right_pwm"), [0, -77, -77])
+        self.assertEqual(signal(item, "battery_v"), [7.4, 7.3, 7.3])
+        self.assertEqual([s[2] for s in lane(item, "Robot")], ["standby", "driving"])
+        self.assertEqual(lane(item, "Robot")[1][:2], [1.1, 1.2])
+
+    def test_heading_goes_on_past_360(self) -> None:
+        item = self.decode((1.0, "rx", "G,35900,0,0"), (1.25, "rx", "G,100,0,0"), (1.5, "rx", "G,35800,0,0"))
+        self.assertEqual(signal(item, "turned_deg"), [0, 2, -1])
+
+    def test_values_the_robot_marks_invalid_are_gaps_not_zeros(self) -> None:
+        item = self.decode((1.0, "rx", "G,0,0,0,500,0"), (1.25, "rx", "G,0,0,1,500,2"), (1.5, "rx", "G,0,0,0,0,3"))
+        self.assertEqual(signal(item, "distance_cm"), [50, None, None])
+        self.assertEqual(signal(item, "turned_deg"), [0, None, 0])
+
+    def test_battery_readings_marked_invalid_are_gaps(self) -> None:
+        item = self.decode((1.0, "rx", "T,1,0,0,0,7400,0"), (1.1, "rx", "H,0,900,3,2"), (1.2, "rx", "T,1,0,0,0,9900,0"),
+                           (1.3, "rx", "H,0,900,0,4"), (1.4, "rx", "T,1,0,0,0,7300,0"))
+        self.assertEqual(signal(item, "battery_v"), [7.4, None, 7.3])
+        item = self.decode((1.0, "rx", "T,1,0,0,0,7400,0,332,0"), (1.1, "rx", "T,1,0,0,0,7400,0,332,2"))  # protocol 7
+        self.assertEqual(signal(item, "battery_v"), [7.4, None])
+
+    def test_silence_breaks_the_line_and_the_lane(self) -> None:
+        item = self.decode((1.0, "rx", "T,1,0,0,0,7400,0"), (9.0, "rx", "T,1,0,0,0,7400,0"))
+        self.assertEqual(signal(item, "battery_v"), [7.4, None, 7.4])
+        self.assertEqual(len(lane(item, "Robot")), 2)
+
+    def test_resent_commands_are_one_span(self) -> None:
+        item = self.decode((1.0, "tx", "D,0,0"), (1.1, "tx", "D,40,40"), (1.2, "tx", "D,40,40"), (1.3, "tx", "S"),
+                           (5.0, "tx", "D,40,40"))
+        self.assertEqual([s[2] for s in lane(item, "Command")],
+                         ["neutral", "drive 40% / 40%", "stop", "drive 40% / 40%"])
+        self.assertEqual([e[2] for e in item["events"]], ["Stop sent"])
+
+    def test_faults_are_events_when_they_start_and_end(self) -> None:
+        item = self.decode(*((1 + i / 10, "rx", f"T,1,0,0,0,7000,{f}") for i, f in enumerate([0, 2, 2, 16, 0])))
+        self.assertEqual([e[2] for e in item["events"]],
+                         ["Fault: battery low", "Fault: unknown fault 16", "Faults cleared"])
+
+    def test_line_tracking(self) -> None:
+        item = self.decode((1.0, "tx", "L,7,35"), (1.1, "rx", "L,1,5,0,10,90,20"), (1.2, "rx", "F,7,2"))
+        self.assertEqual(signal(item, "line_middle"), [90])
+        self.assertEqual(lane(item, "Line tracking")[0][2], "following")
+        self.assertEqual(item["events"][-1][2], "Line tracking ended: line lost")
+
+    def test_messages_it_does_not_know_are_counted(self) -> None:
+        item = self.decode((1.0, "rx", "Q,1"), (1.1, "rx", "Q,2"), (1.2, "rx", "T,broken"))
+        self.assertEqual(item["unknown"], {"from the robot: Q": 2, "from the robot: T": 1})
+
+
+class UntrustedTests(ReplayCase):
+    def test_bad_lines_are_left_out_and_counted(self) -> None:
+        path = self.record(lines((1.0, "rx", "T,1,0,0,0,7400,0"))
+                           + '{"t": NaN, "dir": "rx", "msg": "V"}\n{"t": -1, "dir": "rx", "msg": "V"}\n'
+                           + '{"t": true, "dir": "rx", "msg": "V"}\n[1]\n"x"\n'
+                           + json.dumps({"t": 2, "dir": "rx", "msg": "T," + "9" * 5000}) + "\n"
+                           + '{"t": 1.2, "dir": "rx", "ms')
+        item = replay.recording(path)
+        self.assertEqual((item["messages"], item["skipped"]), (1, 7))
+
+    def test_a_message_cannot_leave_the_data_element(self) -> None:
+        note = "</script><script>alert(1)</script><!-- __RECORDINGS__"
+        self.record(lines((1.0, "note", note)))
+        html = replay.page(replay.load(self.folder))
+        data = re.search(r'<script id="data" type="application/json">(.*?)</script>', html, re.S)
+        self.assertIsNotNone(data)
+        self.assertEqual(json.loads(data[1])["recordings"][0]["events"][0][2], note)
+        self.assertEqual(html.count("<script"), 2)
+
+    def test_the_event_list_is_bounded_and_says_so(self) -> None:
+        item = self.decode(*((i / 100, "note", "x") for i in range(replay.MAX_EVENTS + 5)))
+        self.assertEqual((len(item["events"]), item["events_left_out"]), (replay.MAX_EVENTS, 5))
+
+    def test_file_names_cannot_control_the_terminal(self) -> None:
+        self.assertEqual(cli.printable("a\x1b[2Jb\n\u202ec é"), "a\\x1b[2Jb\\n\\u202ec é")
+        run = {"run": "r", "recordings": [{**self.decode((1.0, "note", "x")), "name": "a\x1b[2J"}]}
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), mock.patch.object(replay, "load", return_value=run):
+            code = cli.main(["replay", str(self.folder), "--out", str(self.folder / "p.html"), "--no-open"])
+        self.assertEqual(code, 0)
+        self.assertNotIn("\x1b", out.getvalue())
+        self.assertIn("a\\x1b[2J", out.getvalue())
+
+    def test_the_page_loads_nothing(self) -> None:
+        self.record("")
+        html = replay.page(replay.load(self.folder))
+        self.assertIn("default-src 'none'", html)
+        self.assertNotRegex(html, r"https?://")
+
+    def test_a_broken_report_does_not_stop_the_replay(self) -> None:
+        self.record(lines((1.0, "rx", "V,1,2,3")))
+        for text in ("{", "[]", '{"reports": [1]}', '{"reports": [{"test": "drive", "results": 3}]}'):
+            with self.subTest(report=text):
+                (self.folder / "report.json").write_text(text, encoding="utf-8")
+                self.assertEqual(replay.load(self.folder)["recordings"][0]["checks"], [])
+
+
+class CommandTests(ReplayCase):
+    def run_conq(self, *args: str) -> tuple[int, dict]:
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), mock.patch("webbrowser.open") as browser:
+            code = cli.main(["replay", *args, "--json"])
+        browser.assert_not_called()
+        return code, json.loads(out.getvalue())
+
+    def test_replays_a_real_run_with_its_checks_and_csv(self) -> None:
+        page = self.folder / "page.html"
+        code, data = self.run_conq(str(INCREMENT_2), "--out", str(page), "--csv", str(self.folder / "csv"))
+        self.assertEqual(code, 0)
+        self.assertTrue(page.is_file())
+        logs = {p.stem for p in (INCREMENT_2 / "logs").glob("*.jsonl")}
+        self.assertEqual({r["name"] for r in data["recordings"]}, logs)
+        for item in data["recordings"]:  # every message of protocol 8 is understood
+            self.assertEqual((item["skipped"], item["unknown"]), (0, {}), item["name"])
+        with (self.folder / "csv" / "heading_hold.csv").open(encoding="utf-8", newline="") as table:
+            rows = list(csv.DictReader(table))
+        self.assertGreater(max(int(r["left_pwm"]) for r in rows if r["left_pwm"]), 0)
+        run = replay.load(INCREMENT_2)
+        self.assertTrue(all(r["checks"] and r["status"] for r in run["recordings"]))
+
+    def test_without_a_recording_it_takes_the_latest_run(self) -> None:
+        runs = self.folder / "build" / "robot-tests"
+        for name in ("20270101-100000", "20270102-100000"):
+            (runs / name / "logs").mkdir(parents=True)
+            (runs / name / "logs" / "a.jsonl").write_text("", encoding="utf-8")
+        (runs / "20270103-100000").mkdir()  # nothing recorded
+        with mock.patch.object(cli, "repo_root", return_value=self.folder):
+            code, data = self.run_conq()
+        self.assertEqual(code, 0)
+        self.assertEqual(Path(data["page"]), self.folder / "build" / "replay" / "20270102-100000.html")
+
+    def test_says_when_there_is_nothing_to_replay(self) -> None:
+        code, data = self.run_conq(str(self.folder))
+        self.assertEqual(code, 2)
+        self.assertIn("no recording", data["error"])
+
+
+if __name__ == "__main__":
+    unittest.main()
