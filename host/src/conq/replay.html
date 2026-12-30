@@ -309,7 +309,9 @@ function drawLanes() {
       const x = Math.max(LEFT, xOf(a, width)), w = Math.max(2, Math.min(width - RIGHT, xOf(b, width)) - x);
       c.fillStyle = colour("--" + tone); c.fillRect(x, top, Math.max(1, w - 1), both ? LANE - 2 : LANE);
       c.fillStyle = colour(tone === "bad" ? "--on-bad" : "--ink");
-      if (c.measureText(label).width + 10 < w) c.fillText(label, x + 5, top + LANE / 2);
+      // The whole label if it fits, or what follows the mode's name.
+      const fits = [label, label.split(": ").at(-1)].find(text => c.measureText(text).width + 10 < w);
+      if (fits) c.fillText(fits, x + 5, top + LANE / 2);
     } };
     bars(lane.spans, 0, y + 16);
     if (both) bars(lane.other, shift, y + 16 + LANE);

@@ -5,7 +5,7 @@ Protocols 11 to 14: the no-floor fault (S8), obstacle avoidance (F7), follow
 (F8) and the self-check (F20). That firmware's branches add the same names to
 protocol.py. This copy is only for reading, and stays apart so that they merge
 without conflicts. Once they have, use protocol.py's and delete this file
-(issue #181). A test compares the two.
+(issue #). A test compares the two.
 """
 
 from __future__ import annotations
