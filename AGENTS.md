@@ -24,12 +24,12 @@ Stage 2, in increment 3. Increment 1, the walking skeleton, passed its robot tes
 
 ## Roles and rhythm
 
-These roles share the work, as decisions 0015 and 0016 set out (`docs/decisions/0015-roles-and-rhythm.md`, `docs/decisions/0016-a-lighter-rhythm.md`). The scheduled agents' instructions are in `docs/agents/`. The orchestrator's routines are Claude Code skills in `.claude/skills/`: `session-start`, `make-ready`, `robot-session` and `docs-check`. A `SessionStart` hook in `.claude/settings.json` runs `python scripts/dev.py status`, so each session starts with the facts. Agents without skills read the same files as plain instructions.
+These roles share the work, as decisions 0015, 0016 and 0017 set out (`docs/decisions/0015-roles-and-rhythm.md`, `docs/decisions/0016-a-lighter-rhythm.md`, `docs/decisions/0017-who-merges-what.md`). The scheduled agents' instructions are in `docs/agents/`. The orchestrator's routines are Claude Code skills in `.claude/skills/`: `session-start`, `make-ready`, `robot-session` and `docs-check`. A `SessionStart` hook in `.claude/settings.json` runs `python scripts/dev.py status`, so each session starts with the facts. Agents without skills read the same files as plain instructions.
 - the **maintainer**, who decides;
-- the **orchestrator**, the interactive session;
+- the **orchestrator**, the interactive session. Work starts here, usually in the maintainer's Claude project, which runs several sessions at once;
 - the **steward**, on Sundays;
 - the **researcher**, when a "Research request:" issue is open;
-- **builders**, which take `ready` issues;
+- **builders**, which took `ready` issues by themselves, paused since 2026-12-30;
 - a **review responder**, which answers Codex's review comments.
 
 - **Start each interactive session with a status brief,** before other work. Cover:
@@ -39,7 +39,7 @@ These roles share the work, as decisions 0015 and 0016 set out (`docs/decisions/
   - draft pull requests waiting for a robot check;
   - what you propose to do next.
 - **Decisions with trade-offs belong to the maintainer.** Open an issue labelled `decision`. Give the options, the verified evidence for each with its source, what isn't known, and a recommendation. Never fill a gap with a guess.
-- **`ready` issues** have acceptance criteria and can be built without asking. Label an issue `ready` only when the maintainer has agreed to its scope.
+- **`ready` issues** are the queue of agreed tasks. They have acceptance criteria. The label starts nothing: the orchestrator works through the queue when the maintainer asks, and skips what clashes with other work. Label an issue `ready` only when the maintainer has agreed to its scope.
 - **Once a month, look back at how we use AI.** The orchestrator brings what went wrong in the steward's last reports, and agrees with the maintainer what to change in `docs/agents/`. Lessons go in `docs/playbook.md`.
 - **Robot sessions are planned.** Gather the checks of every draft pull request into one plan for the maintainer.
 

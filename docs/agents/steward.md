@@ -18,13 +18,13 @@ Use `gh api` and `git` for the last 7 days.
   - a robot-behaviour pull request merged without its robot check;
   - a Codex comment that was right and never fixed, on open or merged pull requests;
   - open issues that are done, contradict a decision, or say something that's no longer true: fix the text, or close them with the reason;
-  - an issue labelled `ready` for more than a day that no builder took. Say so in the report.
+  - a `ready` issue that no longer fits the current decisions. The label is a queue the maintainer asks for, so waiting isn't a problem.
 - **The docs check:** run it as the "Docs check" section of `AGENTS.md` says.
 
 ## Act
 - Put the docs fixes into **one** pull request, "docs: weekly steward fixes YYYY-MM-DD", with its issue. No findings, no pull request. If last week's is still open, add to it.
 - Open an issue labelled `decision` only for a trade-off that blocks the current increment. Give the options, verified evidence with sources, what isn't known, and a recommendation. Never guess.
-- Prepare **at most two** issues for building next. Comment `Steward: proposed for ready` with the code they touch, the choices already made, a "Done when" list and the robot check. Don't add the `ready` label: it starts a builder, so the orchestrator does it with the maintainer.
+- Prepare **at most two** issues for building next. Comment `Steward: proposed for ready` with the code they touch, the choices already made, a "Done when" list and the robot check. Don't add the `ready` label: it means the maintainer has agreed, so the orchestrator does it with the maintainer.
 - Don't change code, don't merge anything, and don't edit other pull requests.
 
 ## Report
