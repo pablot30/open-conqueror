@@ -58,7 +58,7 @@ These roles share the work, as decisions 0015, 0016 and 0017 set out (`docs/deci
 - Delete work branches once they're merged, locally and on GitHub, so only live work is left.
 - Commits use a GitHub noreply address.
 - The other vendor's model reviews every pull request: Codex when Claude wrote it, and the other way round. Answer every review comment with a commit or a reason, and stop after two rounds to ask the maintainer. See `docs/decisions/0013-review-by-the-other-vendor.md`.
-- A pull request carries one whole feature, from its logic to its robot test, whatever its size. If it changes what the robot does, it stays a draft until its robot check passes and is recorded on it, and the maintainer merges it (decisions 0012, 0015 and 0017).
+- A pull request carries one whole feature, from its logic to its robot test, whatever its size. If it changes what the robot does, it has the label `needs-robot` and stays a draft until its robot check passes and is recorded on it, and the maintainer merges it (decisions 0012, 0015 and 0017).
 
 ## Code Review Rules
 

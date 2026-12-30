@@ -4,6 +4,7 @@ One changelog for the whole host package. The newest change is on top, with the 
 
 ## 0.1.0.dev0, in development
 
+- **2026-12-30:** `conq photo` saves a photo from the camera board, over its own USB port and with our firmware on it. `--minutes` keeps taking photos and reports restarts. *Desk test:* not yet ([#156](https://github.com/pablot30/open-conqueror/pull/156)).
 - **2026-12-29:** `conq line` and `conq calibration`, for line tracking (F6, T5). Protocol 10. *Robot test:* passed on 2026-12-29, over Wi-Fi ([#135](https://github.com/pablot30/open-conqueror/pull/135)).
 - **2026-12-29:** `conq test` copies every run to the archive folder named in `CONQ_ARCHIVE` or `conq.local.ini`, so no log is lost (D8). *Robot test:* not needed ([#114](https://github.com/pablot30/open-conqueror/pull/114)).
 - **2026-12-29:** `conq turn` and `conq straight`, moves by angle and time (F19). Protocol 9. They wait for the gyro, because opening the USB port restarts the robot. *Robot test:* passed on 2026-12-29 ([#97](https://github.com/pablot30/open-conqueror/pull/97)).
