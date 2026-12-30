@@ -287,6 +287,18 @@ void anotherStopSourceHoldsAgainstTheHeldKey() {  // S1 with F10
   CHECK(rig.frame(10U).left > 0);
 }
 
+void theRemotesKeysDoWhatTheirCodesSay() {  // S2, F10: codes recorded on our remote, 2026-11-15
+  const struct {
+    uint8_t command;
+    Key key;
+  } keys[] = {{0x40U, Key::kOk},   {0x46U, Key::kUp},    {0x15U, Key::kDown},
+              {0x44U, Key::kLeft}, {0x43U, Key::kRight}, {0x16U, Key::kOne}};
+  for (const auto& k : keys) {
+    CHECK(oc::keyFor(IrCode{IrKind::kFrame, 0xFF00U, k.command}) == k.key);
+    CHECK(oc::keyFor(IrCode{IrKind::kFrame, 0x00FFU, k.command}) == Key::kNone);  // another remote's address
+  }
+}
+
 }  // namespace
 
 void runUnitTests() {
@@ -310,4 +322,5 @@ void runUnitTests() {
   drivesThroughTheSafetySupervisorAndStopsWithoutAFault();
   stopHoldsAgainstRepeatsAndResentFrames();
   anotherStopSourceHoldsAgainstTheHeldKey();
+  theRemotesKeysDoWhatTheirCodesSay();
 }

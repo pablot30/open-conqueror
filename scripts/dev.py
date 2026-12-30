@@ -3,7 +3,7 @@
 Usage:
     python scripts/dev.py setup [--json]                install the pinned Arduino cores and libraries
     python scripts/dev.py build [--target T] [--json]   compile a firmware (default: uno)
-    python scripts/dev.py test [UNIT] [--json]          run the unit tests on this computer
+    python scripts/dev.py test [UNIT] [--json]          run the unit tests on this computer; UNIT uno: the whole firmware
     python scripts/dev.py lint                          run cppcheck on the firmware units
     python scripts/dev.py units [--base REF] [--json]   list the units; with --base, check version bumps
     python scripts/dev.py upload [--target T] [--port P]  flash a firmware
@@ -368,6 +368,8 @@ def test(args: argparse.Namespace) -> int:
     if cache.exists() and TESTING.as_posix() not in cache.read_text(encoding="utf-8", errors="replace"):
         shutil.rmtree(out)  # left over from an older layout; CMake can't reuse it
     names = [u["name"] for u in find_units() if u["has_tests"]]
+    # A firmware's own tests/ folder checks all its units together.
+    names += [target for target in TARGETS if (sketch_dir(target) / "tests").is_dir()]
     if args.unit and args.unit not in names:
         return emit({"ok": False, "problems": [f"no unit with tests called {args.unit}"], "units": names},
                     args.json, f"No unit with tests called {args.unit}. Units with tests: {', '.join(names)}")
@@ -404,6 +406,8 @@ def lint(_: argparse.Namespace) -> int:
         for unit in find_units(target):
             unit_dir = ROOT / unit["path"]
             paths += [str(p) for p in (unit_dir / "src", unit_dir / "tests") if p.is_dir()]
+        if (sketch_dir(target) / "tests").is_dir():
+            paths.append(str(sketch_dir(target) / "tests"))
         if not paths:
             continue
         failed |= run([
