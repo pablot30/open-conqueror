@@ -13,7 +13,7 @@ from typing import Any
 
 BAUD = 9600
 DONGLE_BAUD = 115200  # the R4's USB goes through its ESP32-S3, which needs this rate
-PROTOCOL_VERSION = 13  # the firmware reports its own in the version message
+PROTOCOL_VERSION = 14  # the firmware reports its own in the version message
 
 STATES = {0: "standby", 1: "driving", 2: "stopped"}
 FAULTS = {0x01: "link timeout", 0x02: "battery low", 0x04: "battery critical", 0x08: "no floor"}
@@ -226,15 +226,19 @@ class LineCalibration:
 # and the modes' own units.
 MODE_AVOID = 2
 MODE_FOLLOW = 3
+MODE_CHECK = 4  # the self-check (F20, protocol 14)
 MODE_SPEED = (20, 50)
 MODE_DEFAULT_SPEED = 40
-MODE_NAMES = {MODE_AVOID: "obstacle avoidance", MODE_FOLLOW: "follow"}
+MODE_NAMES = {MODE_AVOID: "obstacle avoidance", MODE_FOLLOW: "follow", MODE_CHECK: "self-check"}
 MODE_PHASES = {MODE_AVOID: {1: "waiting", 2: "driving", 3: "turning left", 4: "looking left", 5: "turning right",
                             6: "looking right", 7: "turning away", 8: "looking ahead"},
                MODE_FOLLOW: {1: "waiting", 2: "following", 3: "searching left", 4: "searching right",
-                             5: "facing the object", 6: "looking ahead"}}
+                             5: "facing the object", 6: "looking ahead"},
+               MODE_CHECK: {1: "waiting", 2: "checking the sensors", 3: "moving the camera", 4: "left track forward",
+                            5: "left track back", 6: "right track forward", 7: "right track back"}}
 MODE_RESULTS = {1: "stopped", 2: "no floor", 3: "no distance: the ultrasonic hears no echoes", 4: "no gyro",
-                5: "stuck", 6: "boxed in", 7: "lost: nothing to follow"}
+                5: "stuck", 6: "boxed in", 7: "lost: nothing to follow", 8: "checked"}
+MODE_CHECKED = 8
 
 
 def mode_message(run_id: int, mode: int, speed: int) -> bytes:
@@ -275,6 +279,32 @@ class ModeResult:
         return MODE_RESULTS.get(self.result, str(self.result))
 
 
+# The self-check's parts, in the order of its report's bits (CheckPart in
+# firmware/uno/modes/selfcheck/), which is also the order of the LED's flashes.
+CHECK_PARTS = ["battery", "gyro", "ultrasonic", "left line sensor", "middle line sensor", "right line sensor",
+               "left track", "right track"]
+
+
+@dataclass
+class CheckReport:
+    """{Q,id,failed,untested,left,right}: the self-check's report, just before its {Z}."""
+
+    run_id: int
+    failed: int
+    untested: int
+    left_percent: int   # the power that turned the robot with this track; 0 if none did
+    right_percent: int
+
+    @property
+    def parts(self) -> dict[str, str]:
+        return {name: "failed" if self.failed >> bit & 1 else "not tested" if self.untested >> bit & 1 else "passed"
+                for bit, name in enumerate(CHECK_PARTS)}
+
+    @property
+    def passed(self) -> bool:
+        return self.failed == 0 and self.untested == 0
+
+
 def _numbers(values: list[str], count: int) -> list[int] | None:
     try:
         numbers = [int(v) for v in values]
@@ -301,6 +331,11 @@ def parse_mode_sample(values: list[str]) -> ModeSample | None:
 def parse_mode_result(values: list[str]) -> ModeResult | None:
     numbers = _numbers(values, 3)
     return ModeResult(*numbers) if numbers else None
+
+
+def parse_check_report(values: list[str]) -> CheckReport | None:
+    numbers = _numbers(values, 5)
+    return CheckReport(*numbers) if numbers else None
 
 
 def parse_calibration(values: list[str]) -> LineCalibration | None:

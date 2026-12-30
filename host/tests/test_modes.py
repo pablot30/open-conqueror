@@ -15,7 +15,7 @@ RUN = re.compile(rb"\{A,(\d+),(\d+),(\d+)\}")
 class ModeMessageTests(unittest.TestCase):
     def test_mode_message(self) -> None:  # F7
         self.assertEqual(protocol.mode_message(7, protocol.MODE_AVOID, 40), b"{A,7,2,40}")
-        for run_id, mode, speed in ((0, 2, 40), (256, 2, 40), (1, 1, 40), (1, 4, 40), (1, 2, 19), (1, 2, 51)):
+        for run_id, mode, speed in ((0, 2, 40), (256, 2, 40), (1, 1, 40), (1, 5, 40), (1, 2, 19), (1, 2, 51)):
             with self.assertRaises(ValueError):
                 protocol.mode_message(run_id, mode, speed)
 
@@ -56,6 +56,30 @@ class ModeCommandTests(unittest.TestCase):
         self.answer_when(rb"\{A,(\d+),3,\d+\}", 3, lambda run_id: b"{Z," + run_id + b",3,7}")
         code, data = self.run_conq(["follow", "10"])
         self.assertEqual((code, data["mode"], data["result"]), (1, "follow", "lost: nothing to follow"))
+
+    def check_answering(self, report: bytes) -> tuple:
+        self.board.extra = test_line.GYRO_VALID
+        self.answer_when(rb"\{A,(\d+),4,\d+\}", 3,
+                         lambda run_id: b"{Q," + run_id + report + b"}{Z," + run_id + b",4,8}")
+        return self.run_conq(["check"])
+
+    def test_check_passes(self) -> None:  # F20
+        code, data = self.check_answering(b",0,0,52,55")
+        self.assertEqual((code, data["result"]), (0, "checked"))
+        self.assertEqual(set(data["parts"].values()), {"passed"})
+        self.assertEqual(data["power_percent"], {"left": 52, "right": 55})
+
+    def test_check_names_what_failed(self) -> None:  # F20
+        code, data = self.check_answering(b",34,192,0,0")  # bits 1 and 5, and 6 and 7
+        self.assertEqual(code, 1)
+        self.assertEqual({n for n, s in data["parts"].items() if s == "failed"}, {"gyro", "right line sensor"})
+        self.assertEqual({n for n, s in data["parts"].items() if s == "not tested"}, {"left track", "right track"})
+
+    def test_check_that_was_stopped_is_a_failure(self) -> None:  # F20, S1
+        self.board.extra = test_line.GYRO_VALID
+        self.answer_when(rb"\{A,(\d+),4,\d+\}", 3, lambda run_id: b"{Z," + run_id + b",4,1}")
+        code, data = self.run_conq(["check"])
+        self.assertEqual((code, data["result"], data["parts"]), (1, "stopped", {}))
 
     def test_a_silent_robot_is_a_failure(self) -> None:  # F7
         code, data = self.run_conq(["avoid", "0.5"])

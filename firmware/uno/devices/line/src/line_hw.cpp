@@ -27,13 +27,10 @@ LineReadings read() {
 }
 
 LineReadings readPulledUp() {
-  for (uint8_t pin : kPins) {
-    pinMode(pin, INPUT_PULLUP);
-  }
+  const uint8_t pins = _BV(PORTC0) | _BV(PORTC1) | _BV(PORTC2);  // A0 to A2
+  PORTC |= pins;
   const LineReadings readings = read();
-  for (uint8_t pin : kPins) {
-    pinMode(pin, INPUT);
-  }
+  PORTC &= static_cast<uint8_t>(~pins);
   return readings;
 }
 

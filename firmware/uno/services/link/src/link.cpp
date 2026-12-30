@@ -36,8 +36,6 @@ bool readInt(const char*& text, int16_t& value) {
   return true;
 }
 
-bool inPercentRange(int16_t value) { return (value >= -100) && (value <= 100); }
-
 Command make(CommandType type) {
   Command command;
   command.type = type;
@@ -54,121 +52,97 @@ Command make(CommandType type) {
   return command;
 }
 
-Command parseDrive(const char* text) {
-  // text points just after "D"
-  int16_t left = 0;
-  int16_t right = 0;
-  if ((*text != ',') || !readInt(++text, left) || (*text != ',') ||
-      !readInt(++text, right) || (*text != '\0') || !inPercentRange(left) ||
-      !inPercentRange(right)) {
-    return make(CommandType::kInvalid);
-  }
-  Command command = make(CommandType::kDrive);
-  command.left = static_cast<int8_t>(left);
-  command.right = static_cast<int8_t>(right);
-  return command;
-}
-
-bool inAngleRange(int16_t value) { return (value >= 0) && (value <= 180); }
-
-Command parseCamera(const char* text) {
-  // text points just after "P"
-  int16_t pan = 0;
-  int16_t tilt = 0;
-  int16_t speed = 0;
-  bool hasSpeed = false;
-  if ((*text != ',') || !readInt(++text, pan) || (*text != ',') ||
-      !readInt(++text, tilt)) {
-    return make(CommandType::kInvalid);
-  }
-  if (*text == ',') {  // optional speed, in degrees a second
-    hasSpeed = true;
-    if (!readInt(++text, speed) || (speed < 0) || (speed > kMaxCameraSpeedDps)) {
-      return make(CommandType::kInvalid);
+// Reads ",number" up to kMaxFields times, to the end of the text. Returns how
+// many there were, or 0 if anything else is in it.
+const uint8_t kMaxFields = 4U;
+uint8_t readFields(const char* text, int16_t values[kMaxFields]) {
+  uint8_t count = 0U;
+  while (*text != '\0') {
+    if ((count == kMaxFields) || (*text != ',')) {
+      return 0U;
     }
+    ++text;
+    if (!readInt(text, values[count])) {
+      return 0U;
+    }
+    ++count;
   }
-  if ((*text != '\0') || !inAngleRange(pan) || !inAngleRange(tilt)) {
-    return make(CommandType::kInvalid);
-  }
-  Command command = make(CommandType::kCamera);
-  command.hasSpeed = hasSpeed;
-  command.speed = static_cast<uint16_t>(speed);
-  command.pan = static_cast<uint8_t>(pan);
-  command.tilt = static_cast<uint8_t>(tilt);
-  return command;
+  return count;
 }
 
-Command parseMove(const char* text) {
-  // text points just after "M"; the fields are id, kind, value and speed
-  int16_t id = 0;
-  int16_t kind = 0;
-  int16_t value = 0;
-  int16_t speed = 0;
-  if ((*text != ',') || !readInt(++text, id) || (*text != ',') || !readInt(++text, kind) ||
-      (*text != ',') || !readInt(++text, value) || (*text != ',') || !readInt(++text, speed) ||
-      (*text != '\0') || (id < 1) || (id > 255) || (kind < 1) || (kind > 2)) {
-    return make(CommandType::kInvalid);
+bool inPercentRange(int16_t value) { return (value >= -100) && (value <= 100); }
+bool inAngleRange(int16_t value) { return (value >= 0) && (value <= 180); }
+bool idValid(int16_t value) { return (value >= 1) && (value <= 255); }
+
+// Each of these fills in command from a message's fields, and returns false,
+// in which case command isn't used, if they aren't within their limits.
+
+bool parseDrive(const int16_t* values, uint8_t count, Command& command) {
+  if ((count != 2U) || !inPercentRange(values[0]) || !inPercentRange(values[1])) {
+    return false;
   }
-  Command command = make(CommandType::kMove);
-  command.move.id = static_cast<uint8_t>(id);
-  command.move.kind = static_cast<MoveKind>(kind);
-  command.move.value = value;
-  command.move.speed = speed;
-  if (!moveRequestValid(command.move)) {
-    return make(CommandType::kInvalid);
-  }
-  return command;
+  command.type = CommandType::kDrive;
+  command.left = static_cast<int8_t>(values[0]);
+  command.right = static_cast<int8_t>(values[1]);
+  return true;
 }
 
-Command parseLine(const char* text) {
-  // text points just after "L"; the fields are id and speed
-  int16_t id = 0;
-  int16_t speed = 0;
-  if ((*text != ',') || !readInt(++text, id) || (*text != ',') || !readInt(++text, speed) ||
-      (*text != '\0') || (id < 1) || (id > 255) || !lineSpeedValid(speed)) {
-    return make(CommandType::kInvalid);
+bool parseCamera(const int16_t* values, uint8_t count, Command& command) {
+  if ((count < 2U) || (count > 3U) || !inAngleRange(values[0]) || !inAngleRange(values[1])) {
+    return false;
   }
-  Command command = make(CommandType::kLine);
-  command.lineId = static_cast<uint8_t>(id);
-  command.lineSpeed = static_cast<uint8_t>(speed);
-  return command;
+  if (count == 3U) {  // optional speed, in degrees a second
+    if ((values[2] < 0) || (values[2] > kMaxCameraSpeedDps)) {
+      return false;
+    }
+    command.hasSpeed = true;
+    command.speed = static_cast<uint16_t>(values[2]);
+  }
+  command.type = CommandType::kCamera;
+  command.pan = static_cast<uint8_t>(values[0]);
+  command.tilt = static_cast<uint8_t>(values[1]);
+  return true;
 }
 
-Command parseMode(const char* text) {
-  // text points just after "A"; the fields are id, mode and speed
-  int16_t id = 0;
-  int16_t mode = 0;
-  int16_t speed = 0;
-  if ((*text != ',') || !readInt(++text, id) || (*text != ',') || !readInt(++text, mode) ||
-      (*text != ',') || !readInt(++text, speed) || (*text != '\0') || (id < 1) || (id > 255) ||
-      !modeRequestValid(mode, speed)) {
-    return make(CommandType::kInvalid);
+bool parseMove(const int16_t* values, uint8_t count, Command& command) {
+  // The fields are id, kind, value and speed.
+  if ((count != 4U) || !idValid(values[0]) || (values[1] < 1) || (values[1] > 2)) {
+    return false;
   }
-  Command command = make(CommandType::kMode);
-  command.lineId = static_cast<uint8_t>(id);
-  command.lineSpeed = static_cast<uint8_t>(speed);
-  command.mode = static_cast<ModeId>(mode);
-  return command;
+  command.type = CommandType::kMove;
+  command.move.id = static_cast<uint8_t>(values[0]);
+  command.move.kind = static_cast<MoveKind>(values[1]);
+  command.move.value = values[2];
+  command.move.speed = values[3];
+  return moveRequestValid(command.move);
+}
+
+bool parseLine(const int16_t* values, uint8_t count, Command& command) {
+  // The fields are id and speed.
+  if ((count != 2U) || !idValid(values[0]) || !lineSpeedValid(values[1])) {
+    return false;
+  }
+  command.type = CommandType::kLine;
+  command.lineId = static_cast<uint8_t>(values[0]);
+  command.lineSpeed = static_cast<uint8_t>(values[1]);
+  return true;
+}
+
+bool parseMode(const int16_t* values, uint8_t count, Command& command) {
+  // The fields are id, mode and speed.
+  if ((count != 3U) || !idValid(values[0]) || !modeRequestValid(values[1], values[2])) {
+    return false;
+  }
+  command.type = CommandType::kMode;
+  command.lineId = static_cast<uint8_t>(values[0]);
+  command.lineSpeed = static_cast<uint8_t>(values[2]);
+  command.mode = static_cast<ModeId>(values[1]);
+  return true;
 }
 
 }  // namespace
 
 Command parseMessage(const char* body) {
-  if (body[0] == 'D') {
-    return parseDrive(body + 1);
-  }
-  if (body[0] == 'P') {
-    return parseCamera(body + 1);
-  }
-  if (body[0] == 'M') {
-    return parseMove(body + 1);
-  }
-  if (body[0] == 'L') {
-    return parseLine(body + 1);
-  }
-  if (body[0] == 'A') {
-    return parseMode(body + 1);
-  }
   if (equals(body, "C")) {
     return make(CommandType::kCalibration);
   }
@@ -178,7 +152,36 @@ Command parseMessage(const char* body) {
   if (equals(body, "V")) {
     return make(CommandType::kVersion);
   }
-  return make(CommandType::kInvalid);
+  Command command = make(CommandType::kInvalid);
+  if (*body == '\0') {
+    return command;
+  }
+  int16_t values[kMaxFields] = {0, 0, 0, 0};
+  const uint8_t count = readFields(body + 1, values);
+  bool valid = false;
+  switch (*body) {
+    case 'D':
+      valid = parseDrive(values, count, command);
+      break;
+    case 'P':
+      valid = parseCamera(values, count, command);
+      break;
+    case 'M':
+      valid = parseMove(values, count, command);
+      break;
+    case 'L':
+      valid = parseLine(values, count, command);
+      break;
+    case 'A':
+      valid = parseMode(values, count, command);
+      break;
+    default:
+      break;
+  }
+  if (!valid) {
+    command.type = CommandType::kInvalid;
+  }
+  return command;
 }
 
 Command Parser::feed(char c) {

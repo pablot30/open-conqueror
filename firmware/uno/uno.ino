@@ -561,8 +561,9 @@ void sendModeReport() {
   }
 }
 
-// One frame of the self-check (F20).
-oc::ModeStep updateCheck(const oc::ModeInput& input, bool driveAllowed) {
+// One frame of the self-check (F20). Kept out of line: inlined into the whole
+// frame, it takes 334 bytes more flash (measured 2026-12-30, T8).
+__attribute__((noinline)) oc::ModeStep updateCheck(const oc::ModeInput& input, bool driveAllowed) {
   oc::CheckInput parts;
   parts.driveAllowed = driveAllowed;
   parts.batteryOk = (battery.level() == oc::BatteryLevel::kOk) &&

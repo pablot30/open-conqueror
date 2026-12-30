@@ -19,7 +19,7 @@ namespace oc {
 namespace config {
 // All proposed: tested only on the simulated robot in the unit tests.
 // Standing still, the gyro may drift this much after its calibration.
-const int32_t kCheckStillCdps = 300;       // 3 degrees a second
+const int16_t kCheckStillCdps = 300;       // 3 degrees a second
 // With the pull-up on, an unconnected line sensor reads at least this.
 // Connected ones read 1008 at most without it (measured, nothing underneath).
 const uint16_t kCheckOpenRaw = 1015U;
@@ -28,7 +28,7 @@ const uint8_t kCheckCameraFrames = 80U;
 const uint8_t kCheckCentreDeg = 90U;       // straight ahead, as at power-on (F14)
 const uint8_t kCheckCameraDeg = 30U;       // to each side of it
 // A track has turned the robot when the gyro sees this much.
-const int32_t kCheckTurnCdeg = 1000;       // 10 degrees
+const int16_t kCheckTurnCdeg = 1000;       // 10 degrees
 // Its power starts here and rises by 1 percent a frame, up to 100.
 const uint8_t kCheckStartPercent = 25U;
 const uint8_t kCheckTurnFrames = 150U;     // 1.5 s, then the track has failed
@@ -96,8 +96,8 @@ class SelfCheck : public SelfDrive {
   uint8_t failed_ = 0U;
   uint8_t untested_ = 0U;
   uint8_t power_[2] = {0U, 0U};
-  int32_t rateMin_ = 0;
-  int32_t rateMax_ = 0;
+  int16_t rateMin_ = 0;
+  int16_t rateMax_ = 0;
   uint16_t lineMin_[kLineSensorCount] = {0U, 0U, 0U};
   uint16_t pulledUpMin_[kLineSensorCount] = {0U, 0U, 0U};
   uint16_t startHeading_ = 0U;

@@ -7,8 +7,8 @@ void SelfCheck::reset() {
   untested_ = 0xFFU;
   power_[0] = 0U;
   power_[1] = 0U;
-  rateMin_ = INT32_MAX;
-  rateMax_ = INT32_MIN;
+  rateMin_ = INT16_MAX;
+  rateMax_ = INT16_MIN;
   for (uint8_t i = 0U; i < kLineSensorCount; ++i) {
     lineMin_[i] = UINT16_MAX;
     pulledUpMin_[i] = UINT16_MAX;
@@ -28,21 +28,17 @@ bool SelfCheck::camera(uint8_t& pan, uint8_t& tilt) const {
   }
   pan = config::kCheckCentreDeg;
   tilt = config::kCheckCentreDeg;
-  switch (frames_ / config::kCheckCameraFrames) {
-    case 0U:
-      pan = config::kCheckCentreDeg + config::kCheckCameraDeg;
-      break;
-    case 1U:
-      pan = config::kCheckCentreDeg - config::kCheckCameraDeg;
-      break;
-    case 2U:
-      tilt = config::kCheckCentreDeg + config::kCheckCameraDeg;
-      break;
-    case 3U:
-      tilt = config::kCheckCentreDeg - config::kCheckCameraDeg;
-      break;
-    default:
-      break;  // back to the centre
+  // To one side and the other with each servo, then back to the centre.
+  const uint8_t position = static_cast<uint8_t>(frames_ / config::kCheckCameraFrames);
+  const uint8_t angle = ((position & 1U) == 0U)
+                            ? static_cast<uint8_t>(config::kCheckCentreDeg + config::kCheckCameraDeg)
+                            : static_cast<uint8_t>(config::kCheckCentreDeg - config::kCheckCameraDeg);
+  if (position < 2U) {
+    pan = angle;
+  } else if (position < 4U) {
+    tilt = angle;
+  } else {
+    // the centre
   }
   return true;
 }
@@ -57,11 +53,12 @@ void SelfCheck::collect(const ModeInput& input, const CheckInput& parts) {
     }
   }
   if (wantsPulledUp()) {
-    if (input.rateCdps < rateMin_) {
-      rateMin_ = input.rateCdps;
+    const int16_t rate = static_cast<int16_t>(input.rateCdps);  // the gyro's range ends at 25000
+    if (rate < rateMin_) {
+      rateMin_ = rate;
     }
-    if (input.rateCdps > rateMax_) {
-      rateMax_ = input.rateCdps;
+    if (rate > rateMax_) {
+      rateMax_ = rate;
     }
   }
 }
@@ -106,8 +103,8 @@ ModeStep SelfCheck::update(const ModeInput& input, const CheckInput& parts) {
       break;
     case CheckPhase::kCamera:
       if (frames_ >= (5U * config::kCheckCameraFrames)) {
-        if (((failed_ & kPartGyro) != 0U) || input.noFloor) {
-          return finish();  // nothing to confirm a turn with, or nothing to turn on
+        if ((failed_ & kPartGyro) != 0U) {
+          return finish();  // nothing to confirm a turn with
         }
         enter(CheckPhase::kLeftForward);
       }
@@ -142,9 +139,9 @@ ModeStep SelfCheck::turn(const ModeInput& input) {
     power = 100U;
   }
   // The left track forward turns the robot right, which is negative.
-  int32_t turned = headingError(input.headingCdeg, startHeading_);
+  int16_t turned = static_cast<int16_t>(headingError(input.headingCdeg, startHeading_));
   if (left != back) {
-    turned = -turned;
+    turned = static_cast<int16_t>(-turned);
   }
   if (turned >= config::kCheckTurnCdeg) {
     if (back) {
