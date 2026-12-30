@@ -1,5 +1,5 @@
 """Replaying a recording: turns the JSON Lines log of a session into one web
-page with every signal on one timeline (D9), or into CSV files for other tools.
+page with every signal on one timeline (D9), or into CSV files for other tools. It can also show two runs on the same charts.
 
 The page is a single file that needs nothing else: no internet, no server and
 nothing installed. Everything read here is untrusted: sizes are bounded, lines
@@ -38,9 +38,22 @@ class ReplayError(ValueError):
 
 # --- Reading ----------------------------------------------------------------
 
+def parse_line(line: str) -> tuple[float, str, str] | None:
+    """One line of a log as (time, direction, text), or None if it isn't usable."""
+    try:
+        row = json.loads(line)
+        t, direction, text = row["t"], row["dir"], row["msg"]
+        usable = (type(t) in (int, float) and 0 <= t < 1e7 and isinstance(text, str)
+                  and direction in ("rx", "tx", "note")
+                  and len(text) <= (MAX_NOTE if direction == "note" else MAX_MESSAGE))
+    except (ValueError, KeyError, TypeError, RecursionError):
+        return None
+    return (float(t), direction, text) if usable else None
+
+
 def read_log(path: Path) -> tuple[list[tuple[float, str, str]], int]:
-    """The messages of one log as (time, direction, text) in time order, and how
-    many lines couldn't be read, such as the last one after a crash."""
+    """The messages of one log in time order, and how many lines couldn't be
+    read, such as the last one after a crash."""
     if path.stat().st_size > MAX_FILE_BYTES:
         raise ReplayError(f"{path.name} is over {MAX_FILE_BYTES // 1_000_000} MB")
     messages, skipped = [], 0
@@ -48,18 +61,11 @@ def read_log(path: Path) -> tuple[list[tuple[float, str, str]], int]:
         for line in lines:
             if not line.strip():
                 continue
-            try:
-                row = json.loads(line)
-                t, direction, text = row["t"], row["dir"], row["msg"]
-                usable = (type(t) in (int, float) and 0 <= t < 1e7 and isinstance(text, str)
-                          and direction in ("rx", "tx", "note")
-                          and len(text) <= (MAX_NOTE if direction == "note" else MAX_MESSAGE))
-            except (ValueError, KeyError, TypeError, RecursionError):
-                usable = False
-            if usable:
-                messages.append((float(t), direction, text))
-            else:
+            message = parse_line(line)
+            if message is None:
                 skipped += 1
+            else:
+                messages.append(message)
     messages.sort(key=lambda m: m[0])
     return messages, skipped
 
@@ -113,6 +119,10 @@ class Lane:
                 return False
         self.spans.append([t, t, label, tone])
         return True
+
+    def data(self, start: int = 0) -> list[list[Any]]:
+        """The spans from this one on, each long enough to see."""
+        return [[a, b if b > a else a + 0.05, label, tone] for a, b, label, tone in self.spans[start:]]
 
 
 class Decoder:
@@ -327,6 +337,9 @@ CHARTS: list[dict[str, Any]] = [
 ]
 
 
+LANES = ("Command", "Robot", "Line tracking", "Heading hold", "Faults", "Wi-Fi")
+
+
 def newer_protocol(version: dict[str, str]) -> bool:
     """Whether the recording is from a protocol this conq doesn't know. Older ones it reads."""
     robot = protocol.reported_protocol(list(version.values()))
@@ -350,10 +363,8 @@ def recording(log: Path, report: dict[str, Any] | None = None) -> dict[str, Any]
                    and any(v is not None for v in decoder.series[key][1])]
         if signals:
             charts.append({**chart, "signals": signals})
-    lanes = [{"title": lane.title, "spans": [[a, b if b > a else a + 0.05, label, tone]
-                                             for a, b, label, tone in lane.spans]}
-             for name in ("Command", "Robot", "Line tracking", "Heading hold", "Faults", "Wi-Fi")
-             if (lane := decoder.lanes.get(name))]
+    lanes = [{"title": name, "hold": lane.hold, "spans": lane.data()}
+             for name in LANES if (lane := decoder.lanes.get(name))]
     report = report or {}
     results = report.get("results")
     return {
@@ -383,12 +394,78 @@ def load(path: Path) -> dict[str, Any]:
     return {"run": folder.name, "recordings": [recording(log, reports.get(log.stem)) for log in logs]}
 
 
-def page(run: dict[str, Any]) -> str:
-    """The whole page as one HTML document."""
+# --- Comparing two runs ------------------------------------------------------
+
+def _named(texts: Iterable[tuple[float, str]]) -> dict[tuple[str, int], float]:
+    """Times by text and by how often that text came before, so that repeated steps pair up in order."""
+    seen: Counter[str] = Counter()
+    times = {}
+    for t, text in texts:
+        times[text, seen[text]] = t
+        seen[text] += 1
+    return times
+
+
+def moments(a: dict[str, Any], b: dict[str, Any]) -> list[list[Any]]:
+    """Where two recordings can be lined up, as [label, time in a, time in b]:
+    the test's steps that both have, the first command that moves the robot,
+    and the start. The best comes first."""
+    steps_a, steps_b = (_named((t, text) for t, kind, text in item["events"] if kind == "note") for item in (a, b))
+    found = [[text + (f" ({n + 1})" if n else ""), t, steps_b[text, n]]
+             for (text, n), t in steps_a.items() if (text, n) in steps_b]
+    first = [next((span[0] for lane in item["lanes"] if lane["title"] == "Command"
+                   for span in lane["spans"] if span[3] == ACTIVE), None) for item in (a, b)]
+    if None not in first:
+        found.append(["the first drive command", *first])
+    return found + [["the start of the recording", 0, 0]]
+
+
+def _pair(a: dict[str, Any], b: dict[str, Any]) -> dict[str, Any]:
+    """Recording a, with what b has for each chart, lane and check beside it."""
+    signals_a, signals_b = ({s["key"]: s for chart in item["charts"] for s in chart["signals"]} for item in (a, b))
+    lanes_a, lanes_b = ({lane["title"]: lane for lane in item["lanes"]} for item in (a, b))
+    none: dict[str, Any] = {"t": [], "v": []}
+    charts = []
+    for chart in CHARTS:
+        signals = [{"key": key, "name": name, "t": signals_a.get(key, none)["t"], "v": signals_a.get(key, none)["v"],
+                    "other": {k: signals_b.get(key, none)[k] for k in ("t", "v")}}
+                   for key, name in chart["signals"] if key in signals_a or key in signals_b]
+        if signals:
+            charts.append({**chart, "signals": signals})
+    lanes = [{"title": title, "hold": (lanes_a.get(title) or lanes_b[title])["hold"],
+              "spans": lanes_a[title]["spans"] if title in lanes_a else [],
+              "other": lanes_b[title]["spans"] if title in lanes_b else []}
+             for title in LANES if title in lanes_a or title in lanes_b]
+    checks_a, checks_b = ({key: item["checks"][int(i)] for key, i in
+                           _named((i, check[0]) for i, check in enumerate(item["checks"])).items()} for item in (a, b))
+    checks = [[key[0], *checks_a.get(key, ["", "", ""])[1:], *checks_b.get(key, ["", "", ""])[1:]]
+              for key in dict.fromkeys([*checks_a, *checks_b])]
+    other = {key: value for key, value in b.items() if key not in ("charts", "lanes", "checks")}
+    return {**a, "charts": charts, "lanes": lanes, "checks": checks, "other": other, "moments": moments(a, b)}
+
+
+def compare(a: dict[str, Any], b: dict[str, Any]) -> dict[str, Any]:
+    """Two runs as one: the recordings that both have, by test name. Two single
+    recordings are compared whatever their names are."""
+    ours, theirs = ({item["name"]: item for item in run["recordings"]} for run in (a, b))
+    if len(ours) == len(theirs) == 1:
+        pairs = [(a["recordings"][0], b["recordings"][0])]
+    else:
+        pairs = [(ours[name], theirs[name]) for name in ours if name in theirs]
+    if not pairs:
+        raise ReplayError(f"{a['run']} and {b['run']} have no test in common")
+    used_a, used_b = {x["name"] for x, _ in pairs}, {y["name"] for _, y in pairs}
+    return {"run": a["run"], "other": b["run"], "recordings": [_pair(x, y) for x, y in pairs],
+            "only": [[name for name in ours if name not in used_a], [name for name in theirs if name not in used_b]]}
+
+
+def page(run: dict[str, Any], connect: str = "'none'") -> str:
+    """The whole page as one HTML document. connect: what its policy lets it
+    talk to, which is nothing except in `conq live`."""
     template = resources.files("conq").joinpath("replay.html").read_text(encoding="utf-8")
     # "<" can't appear in the data, so a message can't close the script element.
     data = json.dumps(run, allow_nan=False, separators=(",", ":")).replace("<", "\\u003c")
-    return template.replace("__RECORDINGS__", data, 1)
+    return template.replace("__CONNECT__", connect, 1).replace("__RECORDINGS__", data, 1)
 
 
 def write_csv(run: dict[str, Any], folder: Path) -> list[Path]:
