@@ -1,5 +1,6 @@
 """Replaying a recording: turns the JSON Lines log of a session into one web
-page with every signal on one timeline (D9), or into CSV files for other tools. It can also show two runs on the same charts.
+page with every signal on one timeline (D9), or into CSV files for other tools.
+It can also show two runs on the same charts.
 
 The page is a single file that needs nothing else: no internet, no server and
 nothing installed. Everything read here is untrusted: sizes are bounded, lines
@@ -16,7 +17,7 @@ from importlib import resources
 from pathlib import Path
 from typing import Any, Iterable
 
-from . import protocol
+from . import modes, protocol
 
 MAX_FILE_BYTES = 100_000_000
 MAX_MESSAGE = 200  # the robot's longest message is under 60 characters
@@ -138,6 +139,7 @@ class Decoder:
         self._heading: float | None = None
         self._health: dict[str, int] = {}
         self._battery_status = 0  # valid, until the robot says otherwise
+        self._distance_valid = True  # the same for the ultrasonic
 
     # Building blocks
 
@@ -179,8 +181,10 @@ class Decoder:
         if m.longest_frame_us is not None:
             self.value("longest_frame_ms", t, m.longest_frame_us / 1000)
         self.lane("Robot", t, m.state_name, {1: ACTIVE, 2: HELD}.get(m.state, NEUTRAL))
-        known = sum(protocol.FAULTS)
-        names = m.fault_names + ([f"unknown fault {m.faults & ~known}"] if m.faults & ~known else [])
+        faults = {**modes.FAULTS, **protocol.FAULTS}
+        known = sum(faults)
+        names = ([name for bit, name in faults.items() if m.faults & bit]
+                 + ([f"unknown fault {m.faults & ~known}"] if m.faults & ~known else []))
         had = any(tone == BAD for *_, tone in self.lanes["Faults"].spans[-1:]) if "Faults" in self.lanes else False
         if self.lane("Faults", t, ", ".join(names) or "none", BAD if names else NEUTRAL) and (names or had):
             self.event(t, "fault", f"Fault: {', '.join(names)}" if names else "Faults cleared")
@@ -202,7 +206,8 @@ class Decoder:
         self.value("turned_deg", t, self._turned if valid else None)
         self.value("turn_rate_dps", t, m.rate_cdps / 100 if valid else None)
         if m.distance_mm is not None:  # only a valid distance is a measurement
-            self.value("distance_cm", t, m.distance_mm / 10 if m.distance_status == 0 else None)
+            self._distance_valid = m.distance_status == 0
+            self.value("distance_cm", t, m.distance_mm / 10 if self._distance_valid else None)
         if m.hold is not None:
             holding = m.hold in (1, 2)
             self.value("correction_percent", t, (m.correction_permille or 0) / 10 if holding else None)
@@ -239,6 +244,36 @@ class Decoder:
         if m is not None:
             self.event(t, "result", f"Line tracking ended: {m.result_name}")
         return m is not None
+
+    def _mode(self, t: float, values: list[str]) -> bool:
+        m = modes.numbers(values, 5)
+        if m is None:
+            return False
+        _, mode, phase, distance_mm, filtered_mm = m
+        name = modes.MODE_PHASES.get(mode, {}).get(phase, f"phase {phase}")
+        tone = NEUTRAL if phase == 1 else GOOD if phase == 2 and mode != modes.MODE_CHECK else ACTIVE
+        self.lane("Mode", t, f"{modes.mode_name(mode)}: {name}", tone)
+        # Only the sensor message says whether pings are valid, once a second while a mode runs.
+        self.value("distance_cm", t, distance_mm / 10 if self._distance_valid and distance_mm > 0 else None)
+        self.value("filtered_cm", t, filtered_mm / 10 if filtered_mm > 0 else None)
+        return True
+
+    def _mode_result(self, t: float, values: list[str]) -> bool:
+        m = modes.numbers(values, 3)
+        if m is None:
+            return False
+        _, mode, result = m
+        self.event(t, "result", f"{modes.mode_name(mode).capitalize()} ended: "
+                                f"{modes.MODE_RESULTS.get(result, f'result {result}')}")
+        return True
+
+    def _check_report(self, t: float, values: list[str]) -> bool:
+        m = modes.numbers(values, 5)
+        if m is None:
+            return False
+        _, failed, untested, left, right = m
+        self.event(t, "fault" if failed else "result", modes.describe_check(failed, untested, left, right))
+        return True
 
     def _move_result(self, t: float, values: list[str]) -> bool:
         m = protocol.parse_move_result(values)
@@ -300,6 +335,13 @@ class Decoder:
     def _follow_line(self, t: float, values: list[str]) -> bool:
         return len(values) == 2 and self._command(t, f"follow the line at {values[1]}%")
 
+    def _run_mode(self, t: float, values: list[str]) -> bool:
+        m = modes.numbers(values, 3)
+        if m is None or len(values) != 3:
+            return False
+        _, mode, speed = m
+        return self._command(t, modes.mode_name(mode) + ("" if mode == modes.MODE_CHECK else f" at {speed}%"))
+
     def _stop(self, t: float, values: list[str]) -> bool:
         self.event(t, "command", "Stop sent")
         return self._command(t, "stop", HELD)
@@ -312,8 +354,9 @@ class Decoder:
 
     FROM_ROBOT = {"T": _telemetry, "G": _sensors, "H": _health_message, "L": _line, "F": _line_result,
                   "R": _move_result, "K": _ir, "C": _calibration, "V": _version, "E": _refused,
+                  "A": _mode, "Z": _mode_result, "Q": _check_report,
                   "W": _link_status, "WV": _quiet, "OK": _quiet}
-    TO_ROBOT = {"D": _drive, "M": _move, "L": _follow_line, "S": _stop, "P": _camera,
+    TO_ROBOT = {"D": _drive, "M": _move, "L": _follow_line, "A": _run_mode, "S": _stop, "P": _camera,
                 "V": _quiet, "C": _quiet, "WV": _quiet}
 
 
@@ -328,7 +371,8 @@ CHARTS: list[dict[str, Any]] = [
     {"title": "Turn rate, left up", "unit": "°/s", "signals": [("turn_rate_dps", "")], "zero": True, "span": 10},
     {"title": "Heading hold's correction, left up", "unit": "%", "signals": [("correction_percent", "")],
      "zero": True, "span": 5},
-    {"title": "Ultrasonic distance", "unit": "cm", "signals": [("distance_cm", "")], "zero": True, "span": 20},
+    {"title": "Ultrasonic distance", "unit": "cm",
+     "signals": [("distance_cm", "last ping"), ("filtered_cm", "as the mode uses it")], "zero": True, "span": 20},
     {"title": "Line sensors, darker up", "unit": "%",
      "signals": [("line_left", "left"), ("line_right", "right"), ("line_middle", "middle")], "zero": True, "span": 100},
     {"title": "Battery", "unit": "V", "signals": [("battery_v", "")], "span": 0.5},
@@ -337,13 +381,13 @@ CHARTS: list[dict[str, Any]] = [
 ]
 
 
-LANES = ("Command", "Robot", "Line tracking", "Heading hold", "Faults", "Wi-Fi")
+LANES = ("Command", "Robot", "Mode", "Line tracking", "Heading hold", "Faults", "Wi-Fi")
 
 
 def newer_protocol(version: dict[str, str]) -> bool:
-    """Whether the recording is from a protocol this conq doesn't know. Older ones it reads."""
+    """Whether the recording is from a protocol this conq can't read. Older ones it reads."""
     robot = protocol.reported_protocol(list(version.values()))
-    return robot is not None and robot > protocol.PROTOCOL_VERSION
+    return robot is not None and robot > max(protocol.PROTOCOL_VERSION, modes.READS_PROTOCOL)
 
 
 def _text(value: Any, limit: int = MAX_NOTE) -> str:
