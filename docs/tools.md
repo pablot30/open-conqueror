@@ -178,7 +178,7 @@ conq live --follow run.jsonl       any recording that is being written
 ```
 
 - **One program at a time holds the robot's connection,** so use `--follow` to watch a `conq test`. Over USB, connecting restarts the robot.
-- **Every session is recorded** in `build/live/<time>/`, and `conq replay` opens it. The runs aren't copied to the archive folder.
+- **Every session is recorded** in `build/live/<time>/`, and `conq replay` opens it. The runs aren't copied to the archive folder. It ends by itself when the recording is nearly 100 MB, the most that `conq replay` opens: many hours.
 - **The page follows the newest data.** Click a chart to stop at a moment, and use "Back to live" to go on. When messages stop coming, it says for how long.
 - **Only this computer can open the page.** `conq` serves it on 127.0.0.1, on a free port, while the command runs.
 

@@ -499,6 +499,7 @@ def cmd_live(args: argparse.Namespace) -> int:
     root = repo_root()
     robot: Robot | None = None
     log: Path | None = None
+    full = False
     if args.follow is None:
         port = choose_port(args.port)  # fails before anything is written
         log = root / "build" / "live" / datetime.now().strftime("%Y%m%d-%H%M%S") / "logs" / "live.jsonl"
@@ -527,6 +528,9 @@ def cmd_live(args: argparse.Namespace) -> int:
             end = time.monotonic() + args.seconds if args.seconds is not None else None
             try:
                 while end is None or time.monotonic() < end:
+                    if robot is not None and source.full:
+                        full = True
+                        break
                     time.sleep(0.1)
             except KeyboardInterrupt:
                 pass
@@ -534,9 +538,10 @@ def cmd_live(args: argparse.Namespace) -> int:
     finally:
         if robot is not None:
             robot.close()  # sends a stop, as every command does
-    data = {"ok": messages > 0, "messages": messages, "recording": log.as_posix() if log else None,
+    data = {"ok": messages > 0, "messages": messages, "recording": log.as_posix() if log else None, "full": full,
             "link": robot.link_summary() if robot else None}
-    text = f"{messages} messages." + (f"\nRecording: {printable(log)}\nReplay it with: conq replay" if log else "")
+    text = f"{messages} messages." + ("\nIt ended because the recording was full. Start it again to go on." if full else "")
+    text += (f"\nRecording: {printable(log)}\nReplay it with: conq replay" if log else "")
     return output(args, data, text + (link_note(robot) if robot else ""))
 
 
