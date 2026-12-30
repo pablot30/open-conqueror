@@ -4,6 +4,7 @@ One changelog for the whole host package. The newest change is on top, with the 
 
 ## 0.1.0.dev0, in development
 
+- **2026-12-31:** `conq replay A B` shows two runs on the same charts, lined up at a step they share, because comparing them took two windows (D9). *Robot test:* not needed; tested on the published recordings ([#177](https://github.com/pablot30/open-conqueror/issues/177)).
 - **2026-12-31:** `conq live` shows the telemetry live in the browser, from the robot or from a recording that another `conq` is writing, because until now it could only be seen after a run (D7, D9). It records every session and sends no command except the stop at the end. *Robot test:* not run yet; tested against a fake robot and with the published recordings ([#175](https://github.com/pablot30/open-conqueror/issues/175)).
 - **2026-12-30:** says when the robot, or a recording in the replay page, speaks a newer or older protocol. Every recording holds the robot's version, and fields that a later protocol adds are ignored, so recordings stay readable (D4). *Robot test:* not needed; tested against a fake robot, and on the published recordings ([#164](https://github.com/pablot30/open-conqueror/issues/164)).
 - **2026-12-30:** `conq replay` turns a recording into one web page with every signal on one timeline, and `--csv` exports it, so a run can be understood without reading its log (D9). *Robot test:* not needed; tested on the published recordings ([#157](https://github.com/pablot30/open-conqueror/pull/157)).

@@ -468,13 +468,19 @@ def printable(value: object) -> str:
 def cmd_replay(args: argparse.Namespace) -> int:
     from . import replay
 
+    if args.other and args.csv:
+        raise ValueError("--csv takes one recording: export each run by itself")
     root = repo_root()
     try:
         source = (Path(args.recording) if args.recording
                   else replay.latest_run([*(root / "build" / "robot-tests").glob("*"),
                                           *(root / "build" / "live").glob("*")]))
         run = replay.load(source)
-        out = Path(args.out) if args.out else root / "build" / "replay" / f"{run['run']}.html"
+        name = run["run"]
+        if args.other:
+            run = replay.compare(run, replay.load(Path(args.other)))
+            name = f"{name}-and-{run['other']}"
+        out = Path(args.out) if args.out else root / "build" / "replay" / f"{name}.html"
         out.parent.mkdir(parents=True, exist_ok=True)
         out.write_text(replay.page(run), encoding="utf-8")
         tables = replay.write_csv(run, Path(args.csv)) if args.csv else []
@@ -485,9 +491,17 @@ def cmd_replay(args: argparse.Namespace) -> int:
     data = {"ok": True, "page": out.as_posix(), "csv": [p.as_posix() for p in tables],
             "recordings": [{key: item[key] for key in ("name", "duration", "messages", "skipped", "unknown")}
                            for item in run["recordings"]]}
+    if args.other:
+        data["compared_with"] = run["other"]
+        data["only_in_one"] = run["only"]
+        for shown, item in zip(data["recordings"], run["recordings"]):
+            shown["other"] = {key: item["other"][key] for key in ("name", "duration", "messages", "skipped", "unknown")}
+    left_out = [name for names in run.get("only", []) for name in names]
     text = "\n".join([f"{printable(r['name']):<22} {r['duration']:>7} s  {r['messages']} messages"
                       + (f", {r['skipped']} unreadable lines left out" if r["skipped"] else "")
-                      for r in data["recordings"]] + [f"Page: {printable(out)}"] + [f"CSV: {printable(p)}" for p in tables])
+                      for r in data["recordings"]]
+                     + ([f"Only in one of the runs, so left out: {printable(', '.join(left_out))}"] if left_out else [])
+                     + [f"Page: {printable(out)}"] + [f"CSV: {printable(p)}" for p in tables])
     return output(args, data, text)
 
 
@@ -675,6 +689,8 @@ def build_parser() -> argparse.ArgumentParser:
                                    "internet or server.")
     p.add_argument("recording", nargs="?",
                    help="a .jsonl log, or a run folder that `conq test` wrote (default: the latest run)")
+    p.add_argument("other", nargs="?",
+                   help="a second one, to compare with the first on the same charts")
     p.add_argument("--out", metavar="FILE", help="where to write the page (default build/replay/<run>.html)")
     p.add_argument("--csv", metavar="FOLDER", help="also write the signals as CSV files, for other tools")
     p.add_argument("--no-open", action="store_true", help="write the page without opening it")
