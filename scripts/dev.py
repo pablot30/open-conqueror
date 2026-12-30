@@ -11,6 +11,7 @@ Usage:
     python scripts/dev.py trace [--increment N] [--json]  each requirement's tests and latest robot result
     python scripts/dev.py docs [--json]                 check the docs' links, IDs and indexes
     python scripts/dev.py status [--json]               open pull requests, decisions, ready issues, last robot test
+    python scripts/dev.py flow [--days N] [--json]      how long changes take, and what waits for the robot
 
 Targets: uno, the robot's UNO (Upload-Cam switch on Upload), and dongle, the
 UNO R4 WiFi that links the computer to the robot over Wi-Fi.
@@ -33,6 +34,7 @@ from typing import Any
 
 import changelogs
 import docscheck
+import flow as project_flow
 import protocolcheck
 import status as project_status
 import traceability
@@ -465,11 +467,21 @@ def docs(args: argparse.Namespace) -> int:
     return emit(result, args.json, docscheck.as_text(result))
 
 
-def status(args: argparse.Namespace) -> int:
-    # Titles from GitHub may hold characters that Windows' code page lacks, such
-    # as emoji: show those as \U0001f916 rather than lose the whole report.
+def allow_any_title() -> None:
+    """Titles from GitHub may hold characters that Windows' code page lacks, such
+    as emoji: show those as \\U0001f916 rather than lose the whole report."""
     if isinstance(sys.stdout, io.TextIOWrapper):
         sys.stdout.reconfigure(errors="backslashreplace")
+
+
+def flow(args: argparse.Namespace) -> int:
+    allow_any_title()
+    result = project_flow.collect(args.days)
+    return emit(result, args.json, project_flow.as_text(result))
+
+
+def status(args: argparse.Namespace) -> int:
+    allow_any_title()
     result = project_status.collect(ROOT)
     return emit(result, args.json, project_status.as_text(result))
 
@@ -513,6 +525,10 @@ def main() -> int:
     p = sub.add_parser("status", help="the project at a glance, for the session brief (reads GitHub, changes nothing)")
     p.add_argument("--json", action="store_true", help="print a JSON report")
     p.set_defaults(func=status)
+    p = sub.add_parser("flow", help="how long changes take, and what waits for the robot (reads GitHub, changes nothing)")
+    p.add_argument("--days", type=int, default=7, help="count merges and robot checks of the last N days (default: 7)")
+    p.add_argument("--json", action="store_true", help="print a JSON report")
+    p.set_defaults(func=flow)
     args = parser.parse_args()
     return args.func(args)
 

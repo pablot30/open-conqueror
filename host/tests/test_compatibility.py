@@ -6,7 +6,6 @@ import json
 import unittest
 from collections import Counter
 from pathlib import Path
-from unittest import mock
 
 from conq import cli, link, protocol
 from test_network import FakeCameraBoard
@@ -65,12 +64,6 @@ class VersionTests(unittest.TestCase):
         self.assertIn("Update conq", protocol.protocol_note(protocol.PROTOCOL_VERSION + 1) or "")
         self.assertIn("Flash the current firmware", protocol.protocol_note(protocol.PROTOCOL_VERSION - 1) or "")
 
-    def test_needed_protocol(self) -> None:
-        for message, needed in ((protocol.STOP, 1), (protocol.NEUTRAL, 1), (protocol.camera_message(90, 90), 1),
-                                (protocol.camera_message(90, 90, 50), 4), (protocol.turn_message(1, 90, 90), 9),
-                                (protocol.line_message(1, 35), 10), (protocol.CALIBRATION, 10)):
-            self.assertEqual(protocol.needed_protocol(message), needed, message)
-
 
 class RobotTests(unittest.TestCase):
     def open(self, version: int) -> link.Robot:
@@ -82,19 +75,14 @@ class RobotTests(unittest.TestCase):
         robot.wait_until_ready()
         return robot
 
-    def test_a_command_the_robot_is_too_old_for_is_not_sent(self) -> None:
-        robot = self.open(8)
-        self.assertEqual(robot.protocol_version, 8)
-        with self.assertRaises(link.PortError) as error:
-            robot.turn(90, 90)
-        self.assertIn("speaks protocol 8, and the command needs 9", str(error.exception))
-        robot.send(protocol.drive_message(30, 30))  # as old as the protocol
-        robot.send(protocol.STOP)
-        self.assertFalse([m for m in robot.messages if m.direction == "tx" and m.body.startswith("M")])
+    def test_every_recording_holds_the_robots_version(self) -> None:
+        robot = self.open(8)  # over Wi-Fi the robot doesn't say it by itself
+        self.assertTrue(robot.wait_for(lambda: robot.protocol_version == 8, 2.0))
+        self.assertEqual([m.body for m in robot.received(kind="V")], ["V,0.1.0,abc1234,8"])
 
-    def test_a_newer_robot_still_gets_commands_and_the_difference_is_reported(self) -> None:
+    def test_the_difference_is_reported(self) -> None:
         robot = self.open(protocol.PROTOCOL_VERSION + 1)
-        robot.send(protocol.line_message(1, 35))
+        self.assertTrue(robot.wait_for(lambda: robot.protocol_version, 2.0))
         reported = robot.link_summary()["protocol"]
         self.assertEqual(reported["robot"], protocol.PROTOCOL_VERSION + 1)
         self.assertIn("Update conq", reported["note"])
@@ -104,7 +92,7 @@ class RobotTests(unittest.TestCase):
         self.board.protocol = protocol.PROTOCOL_VERSION + 1
         self.addCleanup(self.board.stop)
         out, err = io.StringIO(), io.StringIO()
-        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err), mock.patch.dict("os.environ"):
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             code = cli.main(["version", "--json", "--port", self.board.port])
         self.assertEqual(code, 0)
         self.assertEqual(json.loads(out.getvalue())["link"]["protocol"]["robot"], protocol.PROTOCOL_VERSION + 1)

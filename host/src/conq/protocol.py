@@ -39,9 +39,6 @@ DIRECTIONS = {
 STOP = b"{S}"
 NEUTRAL = b"{D,0,0}"  # releases a held stop; the firmware needs it before driving
 VERSION = b"{V}"
-# The protocol that brought each command, for those newer than protocol 1.
-COMMANDS_SINCE = {"M": 9, "L": 10, "C": 10}
-CAMERA_SPEED_SINCE = 4
 DONGLE_VERSION = b"{WV}"
 
 # The dongle's link to the robot, from {W,state,rssi}.
@@ -49,14 +46,6 @@ LINK_STATES = {0: "looking for the robot's network", 1: "joining the robot's net
                2: "connecting to the camera board", 3: "connected"}
 LINK_CONNECTING = 2  # also the network link while it opens port 100 again
 LINK_CONNECTED = 3
-
-
-def needed_protocol(message: bytes) -> int:
-    """The oldest protocol whose firmware understands this command."""
-    kind, values = parse_message(message.decode("ascii", errors="replace").strip("{}"))
-    if kind == "P" and len(values) > 2:
-        return CAMERA_SPEED_SINCE
-    return COMMANDS_SINCE.get(kind, 1)
 
 
 def reported_protocol(values: list[str]) -> int | None:

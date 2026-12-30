@@ -37,10 +37,6 @@ class PortError(Exception):
     pass
 
 
-class ProtocolError(PortError):
-    """The robot's firmware is too old for a command."""
-
-
 def usb_ports() -> list[dict[str, Any]]:
     """Serial ports with a USB vendor ID, which excludes Bluetooth and debug ports."""
     from serial.tools import list_ports
@@ -133,11 +129,6 @@ class Robot:
         return time.monotonic() - self._start
 
     def send(self, data: bytes) -> None:
-        """Sends a message, unless the robot is known to be too old to understand it."""
-        needed = protocol.needed_protocol(data)
-        if self.protocol_version is not None and self.protocol_version < needed:
-            raise ProtocolError(f"The robot's firmware is too old for this command: it speaks protocol "
-                                f"{self.protocol_version}, and the command needs {needed}. Flash the current firmware.")
         self._serial.write(data)
         self._record("tx", data.decode("ascii", errors="replace").strip("{}"))
 
@@ -274,10 +265,11 @@ class Robot:
     def wait_until_ready(self) -> None:
         """Waits until the robot talks, and makes sure it has said its version:
         over USB it does so when it restarts, and over Wi-Fi it has to be asked.
-        So every recording holds the protocol it was made with."""
+        So every recording holds the protocol it was made with. This
+        doesn't wait for the answer."""
         self._wait_for_telemetry()
-        if self.protocol_version is None and self.telemetry():
-            self.version()
+        if self.protocol_version is None:
+            self.send(protocol.VERSION)
 
     def _wait_for_telemetry(self) -> None:
         """Over USB, waits for the restart that opening the port causes and the
