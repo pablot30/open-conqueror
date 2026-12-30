@@ -38,10 +38,16 @@ def proof(key: bytes, who: str, boards: bytes, computers: bytes) -> str:
     return hmac.new(key, f"open-conqueror {who} 1".encode() + boards + computers, hashlib.sha256).hexdigest()
 
 
+def session_key(key: bytes, direction: str, randoms: bytes) -> bytes:
+    return hmac.new(key, f"open-conqueror {direction} 1".encode() + randoms, hashlib.sha256).digest()
+
+
 class Connection:
     """One connection, with both sides proven. Raises BoardError or OSError."""
 
     def __init__(self, paired: Paired, timeout: float = 5.0) -> None:
+        self._randoms = b""
+        self._key = paired.link_key
         self._socket = socket.create_connection(split_address(paired.address), timeout)
         try:
             boards = bytes.fromhex(self._expect("A")[0])
@@ -53,6 +59,7 @@ class Connection:
             if len(answer) != 2 or not hmac.compare_digest(
                     answer[1].encode(), proof(paired.link_key, "board", boards, computers).encode()):
                 raise BoardError("Something answered, but it isn't the camera board paired with this computer.")
+            self._randoms = boards + computers
         except (IndexError, ValueError) as error:
             self.close()
             raise BoardError("What answers at this address isn't our camera board firmware.") from error
@@ -72,8 +79,9 @@ class Connection:
     def _send(self, text: str) -> None:
         self._socket.sendall(text.encode())
 
-    def _expect(self, letter: str) -> list[str]:
-        """The next message's fields, if it's the one expected."""
+    def _expect(self, letter: str, old: str = "") -> list[str]:
+        """The next message's fields, if it's the one expected. With `old`, that
+        letter is a valid answer too, from older firmware."""
         body: bytes | None = None
         for _ in range(MAX_LINE):
             byte = self._socket.recv(1)
@@ -83,7 +91,7 @@ class Connection:
                 body = b""
             elif byte == b"}" and body is not None:
                 fields = printable(body.decode("ascii", "replace")).split(",")
-                if fields[0] == letter:
+                if fields[0] in (letter, old):
                     return fields[1:]
                 if fields == ["E", "3"]:
                     raise BoardError("The camera board isn't paired with this computer. "
@@ -96,6 +104,15 @@ class Connection:
     def ask(self, letter: str) -> list[str]:
         self._send(f"{{{letter}}}")
         return self._expect(letter)
+
+    def robot(self) -> tuple[socket.socket, bytes, bytes]:
+        """Turns the connection into the way to the robot's UNO (robotlink.py).
+        Returns it, with the keys for messages to the board and from it."""
+        self._send("{R}")
+        if self._expect("R", old="E") != ["0"]:
+            raise BoardError("The camera board's firmware is too old to reach the robot. Update it: conq board update")
+        return (self._socket, session_key(self._key, "to board", self._randoms),
+                session_key(self._key, "to computer", self._randoms))
 
     def send_update(self, package: Package, progress: Callable[[int, int], None] | None = None) -> None:
         """Returns once the board has checked everything and is about to restart."""

@@ -1,7 +1,8 @@
 """The connection to one robot: over a serial port, the robot's own USB cable
 or the Wi-Fi dongle (firmware/dongle/), which conq tells apart by its USB IDs;
 or over the robot's own Wi-Fi network, with a port such as tcp:192.168.4.1:100
-(network.py).
+(network.py), or through the paired camera board with our own firmware on it,
+with the port "board" (robotlink.py).
 
 Robot keeps every message it sends and receives, with a timestamp, so
 commands and robot tests can check what happened and save it as a JSON Lines
@@ -93,8 +94,13 @@ class Robot:
         self.messages: list[Message] = []
         self._serial: Any
         if self.via_network:
+            opener = network.NetworkLink
+            if network.is_board_port(port):
+                from .robotlink import RobotLink  # here, because it builds on this module's port list
+
+                opener = RobotLink
             try:
-                self._serial = network.NetworkLink(port, self._network_changed)
+                self._serial = opener(port, self._network_changed)
             except OSError as error:
                 raise PortError(f"Couldn't open {port}: {error}") from error
             self.link = LinkStatus(protocol.LINK_CONNECTED, 0)
@@ -293,7 +299,9 @@ class Robot:
                         "Upload-Cam switch on Cam?")
 
     def link_summary(self) -> dict[str, Any]:
-        return {"via": "network" if self.via_network else "dongle" if self.via_dongle else "usb",
+        via = ("board" if network.is_board_port(self.port) else "network" if self.via_network
+               else "dongle" if self.via_dongle else "usb")
+        return {"via": via, "late": getattr(self._serial, "late", None),  # commands the camera board dropped
                 "status": self.link.describe() if self.link else None,
                 "rssi_dbm": self.link.rssi_dbm if self.link else None,
                 "drops": [round(t, 2) for t in self.link_drops],

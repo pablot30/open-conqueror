@@ -74,6 +74,24 @@ void refusesEverythingElse() {  // S11
   }
 }
 
+void eachDirectionHasItsOwnKey() {  // S11
+  const uint8_t otherRandom[oc::kRandomSize] = {0xAB, 0xCE};
+  uint8_t keys[3][oc::kProofSize] = {};
+  char line[Pairing::kLineSize];
+  Pairing pairing(mix, kKey, sizeof kKey, kRandom);
+  CHECK(!pairing.sessionKey(Pairing::Direction::kToBoard, keys[0]));  // nobody has proven anything yet
+  CHECK(pairing.check(answer(proof("open-conqueror computer 1", kKey, kRandom)).c_str(), line));
+  CHECK(pairing.sessionKey(Pairing::Direction::kToBoard, keys[0]));
+  CHECK(pairing.sessionKey(Pairing::Direction::kToComputer, keys[1]));
+  char hex[65];
+  oc::toHex(keys[0], sizeof keys[0], hex);
+  CHECK(proof("open-conqueror to board 1", kKey, kRandom) == hex);
+  Pairing later(mix, kKey, sizeof kKey, otherRandom);
+  CHECK(later.check(answer(proof("open-conqueror computer 1", kKey, otherRandom)).c_str(), line));
+  CHECK(later.sessionKey(Pairing::Direction::kToBoard, keys[2]));
+  CHECK(memcmp(keys[0], keys[1], sizeof keys[0]) != 0 && memcmp(keys[0], keys[2], sizeof keys[0]) != 0);
+}
+
 void onlyTheFirstTryCounts() {  // S11
   Pairing pairing(mix, kKey, sizeof kKey, kRandom);
   char line[Pairing::kLineSize];
@@ -86,5 +104,6 @@ void onlyTheFirstTryCounts() {  // S11
 void runUnitTests() {
   bothSidesProveThemselves();
   refusesEverythingElse();
+  eachDirectionHasItsOwnKey();
   onlyTheFirstTryCounts();
 }

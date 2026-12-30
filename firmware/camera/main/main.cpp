@@ -1,6 +1,6 @@
 // The camera board's firmware. Over USB it says who it is, sends photos and takes
 // the Wi-Fi password and keys. Over the network, a paired computer can ask who it
-// is and send it signed updates. It doesn't touch the pins that go to the robot's UNO.
+// is, send it signed updates, and talk to the robot's UNO through it.
 #include <stdio.h>
 #include <string.h>
 
@@ -19,12 +19,13 @@
 #include "server.h"
 #include "settings.h"
 #include "slots.h"
+#include "unoline.h"
 #include "updater.h"
 #include "usblink.h"
 
 namespace {
 
-const int kProtocolVersion = 2;
+const int kProtocolVersion = 3;
 const gpio_num_t kLedPin = GPIO_NUM_46;
 const uint32_t kBlinkMs = 500U;       // the firmware is running
 const uint32_t kFastBlinkMs = 100U;   // and the camera hasn't started
@@ -139,6 +140,12 @@ extern "C" void app_main() {
   gpio_set_direction(kLedPin, GPIO_MODE_OUTPUT);
 
   xTaskCreate(startCamera, "camera", 8192, nullptr, 1, nullptr);
+
+  // This board may have restarted while the robot was moving, and whoever could
+  // stop it over the network is gone.
+  if (oc::unoline::begin()) {
+    oc::unoline::stopRobot();
+  }
 
   // If any of this fails, USB still works, and a version on trial goes back.
   if (oc::settings::begin() && oc::network::begin()) {

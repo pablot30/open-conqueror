@@ -127,12 +127,13 @@ CI uses Ubuntu 24.04's package. The pages go to `build/apidocs/`, which git igno
 
 ## Connecting to the robot
 
-`conq` and the robot tests reach the robot in three ways, chosen with `--port` or `CONQ_PORT`. None needs anything installed beyond `conq`.
+`conq` and the robot tests reach the robot in four ways, chosen with `--port` or `CONQ_PORT`. None needs anything installed beyond `conq`.
 
 | Link | `--port` | Upload-Cam switch | Notes |
 |---|---|---|---|
 | The robot's USB cable | `COM3`, `/dev/ttyUSB0` | Upload | Restarts the robot when opened. The cable is 20 cm, so no floor tests |
 | The robot's own Wi-Fi network | `tcp:192.168.4.1:100` | Cam | The computer joins the robot's network. Tests that check power-on are skipped |
+| Our own firmware on the camera board | `board` | Cam | Over your own Wi-Fi, for the paired computer only. Simulated, not yet run on the robot ([camera board](../firmware/camera/README.md#the-robot-through-the-board)) |
 | The Wi-Fi dongle | its USB port | Cam | Parked: it hangs ([dongle](../firmware/dongle/README.md)) |
 
 Over the robot's network, `conq` talks to the stock camera board's port 100 ([camera board](hardware/camera-board.md)): it answers the board's heartbeat each second and, after 3.5 s without a message from the board, reports the link lost and opens it again every 2 s, as the dongle does. First used on the robot on 2026-11-18 ([#63](https://github.com/pablot30/open-conqueror/issues/63)), and for the floor tests of the [increment 2 test report](test-reports/2026-11-20-increment-2/README.md).

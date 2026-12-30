@@ -30,6 +30,8 @@ void readsEachRequest() {
   CHECK(ask(reader, "{N}") == Request::kNetwork);
   CHECK(ask(reader, "{B}") == Request::kUpdates);
   CHECK(ask(reader, "{F}") == Request::kInstall);
+  CHECK(ask(reader, "{R}") == Request::kRobot);
+  CHECK(ask(reader, "{R,1}") == Request::kUnknown);
   CHECK(ask(reader, "{W,6869,7061737377}") == Request::kWifi);
   CHECK(ask(reader, "{K,00,04}") == Request::kKeys);
 }

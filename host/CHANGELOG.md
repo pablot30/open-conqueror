@@ -4,6 +4,7 @@ One changelog for the whole host package. The newest change is on top, with the 
 
 ## 0.1.0.dev0, in development
 
+- **2026-12-31:** `--port board` reaches the robot through the paired camera board, with our firmware on it, and every command works as before (F18, S11). *Robot test:* not yet, only rehearsed in an emulator with a simulated robot ([#190](https://github.com/pablot30/open-conqueror/issues/190)).
 - **2026-12-31:** `conq board` makes the key for updates, pairs the camera board over USB, and signs and installs updates over Wi-Fi (D3, S11, S12). *Desk test:* not yet, only rehearsed in an emulator ([#174](https://github.com/pablot30/open-conqueror/issues/174)).
 - **2026-12-31:** the replay and live pages show obstacle avoidance, follow, the self-check and the no-floor stop, so the first robot test of each can be watched (D7). Their firmware isn't in `main` yet. *Robot test:* not needed; tested with that firmware on the simulated robot ([#181](https://github.com/pablot30/open-conqueror/issues/181)).
 - **2026-12-31:** `conq replay A B` shows two runs on the same charts, lined up at a step they share, because comparing them took two windows (D9). *Robot test:* not needed; tested on the published recordings ([#177](https://github.com/pablot30/open-conqueror/issues/177)).

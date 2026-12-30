@@ -1,5 +1,5 @@
-// Lets one paired computer at a time talk to the board over the network, and send
-// it updates. It listens on one TCP port and says nothing useful to anyone who
+// Lets one paired computer at a time talk to the board over the network, send it
+// updates, and talk to the robot's UNO. It listens on one TCP port and says nothing useful to anyone who
 // can't prove they hold the key.
 #ifndef OC_SERVER_H
 #define OC_SERVER_H

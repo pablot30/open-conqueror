@@ -26,7 +26,7 @@ class MessageReader {
   bool tooLong_ = false;
 };
 
-enum class Request : uint8_t { kVersion, kInfo, kPhoto, kNetwork, kUpdates, kInstall, kWifi, kKeys, kUnknown };
+enum class Request : uint8_t { kVersion, kInfo, kPhoto, kNetwork, kUpdates, kInstall, kRobot, kWifi, kKeys, kUnknown };
 
 // What a message asks for. Only looks at its first field.
 Request requestIn(const char* body);

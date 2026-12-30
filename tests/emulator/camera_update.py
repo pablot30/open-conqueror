@@ -65,14 +65,14 @@ def flash_image(paired: updates.Paired, public: bytes, folder: Path) -> Path:
 
 
 class Emulator:
-    def __init__(self, flash: Path) -> None:
+    def __init__(self, flash: Path, extra: list[str] | None = None) -> None:
         with socket.socket() as probe:
             probe.bind(("127.0.0.1", 0))
             self.port = probe.getsockname()[1]
         self.log = flash.with_name("uart.txt")
         self.process = subprocess.Popen(
             ["qemu-system-xtensa", "-machine", "esp32s3", "-display", "none", "-monitor", "none",
-             "-serial", f"file:{self.log}", "-drive", f"file={flash},if=mtd,format=raw",
+             "-serial", f"file:{self.log}", *(extra or []), "-drive", f"file={flash},if=mtd,format=raw",
              "-nic", f"user,model=open_eth,hostfwd=tcp:127.0.0.1:{self.port}-:{boardlink.PORT}"])
 
     def starts(self) -> list[int]:
