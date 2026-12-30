@@ -75,7 +75,7 @@ The firmware does its work in **frames of 10 ms** (T1), timed by `micros()`. Eac
 
 ## What's linked in
 
-Our code is Apache-2.0. The firmware image also contains the Arduino AVR core and the Servo library, which are LGPL-2.1. That's fine for an open-source project: anyone can rebuild the image from this repo with other versions of them. Release notes will list these with their licences.
+Our code is Apache-2.0. The firmware image also contains the Arduino AVR core and any Arduino libraries pinned in `scripts/dev.py`, which are LGPL-2.1. That's fine for an open-source project: anyone can rebuild the image from this repo with other versions of them. Release notes will list these with their licences.
 
 ## What it does for safety
 
