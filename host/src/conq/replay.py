@@ -21,6 +21,8 @@ from . import protocol
 MAX_FILE_BYTES = 100_000_000
 MAX_MESSAGE = 200  # the robot's longest message is under 60 characters
 MAX_NOTE = 500
+MAX_EVENTS = 2000  # in the page's list; the longest real recording has under 100
+MAX_CHECKS = 500
 # Longer than this without a new value, and the page shows a gap: the slowest
 # messages come once a second.
 GAP_S = 2.5
@@ -125,6 +127,7 @@ class Decoder:
         self._turned: float | None = None  # degrees since the first heading
         self._heading: float | None = None
         self._health: dict[str, int] = {}
+        self._battery_status = 0  # valid, until the robot says otherwise
 
     # Building blocks
 
@@ -160,7 +163,9 @@ class Decoder:
             return False
         self.value("left_pwm", t, m.left_pwm)
         self.value("right_pwm", t, m.right_pwm)
-        self.value("battery_v", t, m.battery_mv / 1000)
+        if m.battery_status is not None:  # protocols 2 to 7; later ones say it in the health message
+            self._battery_status = m.battery_status
+        self.value("battery_v", t, m.battery_mv / 1000 if self._battery_status == 0 else None)
         if m.longest_frame_us is not None:
             self.value("longest_frame_ms", t, m.longest_frame_us / 1000)
         self.lane("Robot", t, m.state_name, {1: ACTIVE, 2: HELD}.get(m.state, NEUTRAL))
@@ -199,6 +204,7 @@ class Decoder:
         if m is None:
             return False
         self.value("longest_frame_ms", t, m.longest_frame_us / 1000)
+        self._battery_status = m.battery_status
         for name, state in m.events.items():
             before = self._health.get(name)
             if state != before and 2 in (state, before):
@@ -354,10 +360,11 @@ def recording(log: Path, report: dict[str, Any] | None = None) -> dict[str, Any]
         "started": _text(report.get("started"), 40),
         "status": _text(report.get("status"), 20),
         "checks": [[_text(r.get("check")), _text(r.get("status"), 20), _text(r.get("detail"))]
-                   for r in results if isinstance(r, dict)] if isinstance(results, list) else [],
+                   for r in results[:MAX_CHECKS] if isinstance(r, dict)] if isinstance(results, list) else [],
         "charts": charts,
         "lanes": lanes,
-        "events": decoder.events,
+        "events": decoder.events[:MAX_EVENTS],
+        "events_left_out": max(0, len(decoder.events) - MAX_EVENTS),
     }
 
 

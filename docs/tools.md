@@ -163,7 +163,7 @@ conq replay build/robot-tests/<time>/logs/stops.jsonl one recording
 
 The page is a single file, `build/replay/<run>.html`, or wherever `--out` says. It holds the run's data, so treat it like the logs before sharing it.
 
-Times are when the computer received each message. In the increment 2 recordings that is within 0.1 s of the robot's own clock. The page shows a gap where there was no valid value for 2.5 s or more, or where the robot marked the value as not valid.
+Times are when the computer received each message. In the increment 2 recordings that is within 0.1 s of the robot's own clock. The page shows a gap where there was no valid value for 2.5 s or more, or where the robot marked the value as not valid. The battery's mark comes only once a second since protocol 8, so its gaps can start and end up to a second late.
 
 For other tools, `--csv FOLDER` also writes each recording as a CSV file, with the time in seconds in the first column and one column per signal. A cell is empty when that signal had no new value at that moment.
 

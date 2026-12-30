@@ -135,6 +135,8 @@ const make = (tag, text, name) => {
   if (name) e.className = name;
   return e;
 };
+// One child at a time: a call can't take a very long list as its arguments.
+const fill = (list, items) => { list.replaceChildren(); for (const item of items) list.append(item); };
 const run = JSON.parse($("data").textContent);
 let rec, now = 0, hover = null, view = [0, 1], playing = false, lastFrame = 0, plots = [], drag = null, queued = false;
 
@@ -400,7 +402,7 @@ function open(index) {
     listen(canvas);
     return { chart, canvas, values, domain: domain(chart) };
   });
-  $("events").replaceChildren(...rec.events.map(([t, , text]) => {
+  fill($("events"), rec.events.map(([t, , text]) => {
     const li = make("li"), button = make("button");
     button.append(make("time", seconds(t)), make("span", text));
     button.addEventListener("click", () => go(t));
@@ -409,7 +411,7 @@ function open(index) {
   }));
   $("events-box").hidden = !rec.events.length;
   const marks = { passed: "✓", failed: "✗" };
-  $("checks").replaceChildren(...rec.checks.map(([name, status, detail]) => {
+  fill($("checks"), rec.checks.map(([name, status, detail]) => {
     const li = make("li", `${marks[status] ?? "–"} ${name}${status === "passed" ? "" : ` (${status})`}`);
     if (detail) li.append(make("small", detail));
     return li;
@@ -417,6 +419,7 @@ function open(index) {
   $("checks-box").hidden = !rec.checks.length;
   const unknown = Object.entries(rec.unknown).map(([kind, n]) => `${kind} (${n})`).join(", ");
   $("notes").textContent = (rec.skipped ? `${rec.skipped} lines couldn't be read. ` : "")
+    + (rec.events_left_out ? `The list shows the first ${rec.events.length} events; ${rec.events_left_out} more are left out. ` : "")
     + (unknown ? `Messages this page doesn't show: ${unknown}.` : "");
   refresh();
 }

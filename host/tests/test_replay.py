@@ -63,6 +63,13 @@ class DecodeTests(ReplayCase):
         self.assertEqual(signal(item, "distance_cm"), [50, None, None])
         self.assertEqual(signal(item, "turned_deg"), [0, None, 0])
 
+    def test_battery_readings_marked_invalid_are_gaps(self) -> None:
+        item = self.decode((1.0, "rx", "T,1,0,0,0,7400,0"), (1.1, "rx", "H,0,900,3,2"), (1.2, "rx", "T,1,0,0,0,9900,0"),
+                           (1.3, "rx", "H,0,900,0,4"), (1.4, "rx", "T,1,0,0,0,7300,0"))
+        self.assertEqual(signal(item, "battery_v"), [7.4, None, 7.3])
+        item = self.decode((1.0, "rx", "T,1,0,0,0,7400,0,332,0"), (1.1, "rx", "T,1,0,0,0,7400,0,332,2"))  # protocol 7
+        self.assertEqual(signal(item, "battery_v"), [7.4, None])
+
     def test_silence_breaks_the_line_and_the_lane(self) -> None:
         item = self.decode((1.0, "rx", "T,1,0,0,0,7400,0"), (9.0, "rx", "T,1,0,0,0,7400,0"))
         self.assertEqual(signal(item, "battery_v"), [7.4, None, 7.4])
@@ -109,6 +116,20 @@ class UntrustedTests(ReplayCase):
         self.assertIsNotNone(data)
         self.assertEqual(json.loads(data[1])["recordings"][0]["events"][0][2], note)
         self.assertEqual(html.count("<script"), 2)
+
+    def test_the_event_list_is_bounded_and_says_so(self) -> None:
+        item = self.decode(*((i / 100, "note", "x") for i in range(replay.MAX_EVENTS + 5)))
+        self.assertEqual((len(item["events"]), item["events_left_out"]), (replay.MAX_EVENTS, 5))
+
+    def test_file_names_cannot_control_the_terminal(self) -> None:
+        self.assertEqual(cli.printable("a\x1b[2Jb\n\u202ec é"), "a\\x1b[2Jb\\n\\u202ec é")
+        run = {"run": "r", "recordings": [{**self.decode((1.0, "note", "x")), "name": "a\x1b[2J"}]}
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), mock.patch.object(replay, "load", return_value=run):
+            code = cli.main(["replay", str(self.folder), "--out", str(self.folder / "p.html"), "--no-open"])
+        self.assertEqual(code, 0)
+        self.assertNotIn("\x1b", out.getvalue())
+        self.assertIn("a\\x1b[2J", out.getvalue())
 
     def test_the_page_loads_nothing(self) -> None:
         self.record("")

@@ -452,6 +452,12 @@ def cmd_test(args: argparse.Namespace) -> int:
             archive_run(run_dir)
 
 
+def printable(value: object) -> str:
+    """Text from outside, such as a file name, with control characters escaped,
+    so it can't change what the terminal shows."""
+    return "".join(c if c.isprintable() else c.encode("unicode_escape").decode("ascii") for c in str(value))
+
+
 def cmd_replay(args: argparse.Namespace) -> int:
     from . import replay
 
@@ -464,16 +470,16 @@ def cmd_replay(args: argparse.Namespace) -> int:
         out.parent.mkdir(parents=True, exist_ok=True)
         out.write_text(replay.page(run), encoding="utf-8")
         tables = replay.write_csv(run, Path(args.csv)) if args.csv else []
-    except OSError as error:
-        raise ValueError(f"could not make the replay: {error}") from error
+    except (OSError, replay.ReplayError) as error:
+        raise ValueError(f"could not make the replay: {printable(error)}") from error
     if not args.json and not args.no_open:
         webbrowser.open(out.resolve().as_uri())
     data = {"ok": True, "page": out.as_posix(), "csv": [p.as_posix() for p in tables],
             "recordings": [{key: item[key] for key in ("name", "duration", "messages", "skipped", "unknown")}
                            for item in run["recordings"]]}
-    text = "\n".join([f"{r['name']:<22} {r['duration']:>7} s  {r['messages']} messages"
+    text = "\n".join([f"{printable(r['name']):<22} {r['duration']:>7} s  {r['messages']} messages"
                       + (f", {r['skipped']} unreadable lines left out" if r["skipped"] else "")
-                      for r in data["recordings"]] + [f"Page: {out}"] + [f"CSV: {p}" for p in tables])
+                      for r in data["recordings"]] + [f"Page: {printable(out)}"] + [f"CSV: {printable(p)}" for p in tables])
     return output(args, data, text)
 
 
