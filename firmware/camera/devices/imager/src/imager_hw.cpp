@@ -9,9 +9,8 @@ namespace {
 // Frames thrown away at the start, while the sensor adjusts to the light.
 const int kSettlingFrames = 10;
 
-// NOT confirmed on our board yet: these are the pins of Espressif's ESP32-S3-EYE,
-// which many boards with this module and connector share. If they're wrong, the
-// sensor isn't found and nothing else happens.
+// The pins our robot's factory firmware uses, the same as Espressif's
+// ESP32-S3-EYE (docs/hardware/camera-board.md).
 camera_config_t boardConfig() {
   camera_config_t c = {};
   c.pin_pwdn = -1;
