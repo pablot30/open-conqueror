@@ -86,9 +86,44 @@ void aBadRecordIsRejected() {  // T5: power lost while writing, or never written
   CHECK(untouched.floor[0] == kPaper.floor[0] && untouched.line[2] == kPaper.line[2]);
 }
 
+bool goneAfter(oc::FloorWatch& watch, uint16_t left, uint16_t middle, uint16_t right, int frames,
+               const LineCalibration& calibration) {
+  bool gone = false;
+  for (int i = 0; i < frames; ++i) {
+    gone = watch.update({{left, middle, right}}, calibration);
+  }
+  return gone;
+}
+
+void noFloorTakesAllThreeSensorsForAMoment() {  // S8
+  const LineCalibration mat = {{45U, 44U, 41U}, {803U, 805U, 773U}};  // stored on our robot, 2026-12-29
+  oc::FloorWatch watch;
+  CHECK(!goneAfter(watch, 960U, 970U, 956U, 4, mat));   // 0.04 s
+  CHECK(goneAfter(watch, 960U, 970U, 956U, 1, mat));    // 0.05 s
+  CHECK(!goneAfter(watch, 960U, 970U, 470U, 1, mat));   // one sees floor again: at once
+  CHECK(!goneAfter(watch, 960U, 970U, 956U, 4, mat));   // and the count starts over
+  CHECK(!goneAfter(watch, 960U, 970U, 470U, 200, mat)); // over the edge with one side only
+  CHECK(!goneAfter(watch, 470U, 470U, 370U, 200, mat)); // our table, much darker than the mat
+  CHECK(goneAfter(watch, 803U, 805U, 773U, 5, mat));    // a wide black line stops it too
+}
+
+void noFloorWorksWithOddCalibrations() {  // S8, T5
+  const LineCalibration none = {{0U, 0U, 0U}, {0U, 0U, 0U}};
+  const LineCalibration faint = {{150U, 150U, 150U}, {400U, 400U, 400U}};
+  const LineCalibration dark = {{500U, 500U, 500U}, {1020U, 1020U, 1020U}};
+  const LineCalibration all[] = {none, faint, dark};
+  for (const LineCalibration& calibration : all) {
+    oc::FloorWatch watch;
+    CHECK(!goneAfter(watch, 600U, 600U, 600U, 50, calibration));
+    CHECK(goneAfter(watch, 956U, 956U, 956U, 5, calibration));
+  }
+}
+
 }  // namespace
 
 void runUnitTests() {
+  noFloorTakesAllThreeSensorsForAMoment();
+  noFloorWorksWithOddCalibrations();
   eachSensorHasItsOwnCalibration();
   aSensorWithoutContrastIsRefused();
   saysWhereTheLineIs();

@@ -1,6 +1,6 @@
 // The three line sensors: reads them, gives each its own calibration (T5),
 // and works out where a dark line is under the robot (F6). line.cpp is the
-// logic; line_hw.cpp reads the pins and stores the calibration in EEPROM.
+// logic, with the floor check for S8; line_hw.cpp reads the pins and stores the calibration in EEPROM.
 //
 // Higher readings mean less light reflected, so a dark line reads high
 // (docs/notebook/2026-11-06-first-sensor-readings.md, measured on our robot).
@@ -24,6 +24,13 @@ const uint16_t kLineMinContrast = 150U;
 const uint8_t kLineIgnorePercent = 10U;    // below this a sensor sees floor
 const uint8_t kLineSeenPercent = 30U;      // the three together: a line is there
 const uint8_t kLineAllDarkPercent = 70U;   // each of the three: no floor, or a crossing
+// The floor check (S8). Lifted, our sensors read 956 to 1008, and the kit's
+// line 772 to 826 (measured). A sensor counts as seeing nothing from nine
+// tenths of its way from floor to line, but never below or above these, so a
+// faint or a very dark line in the calibration can't move the limit too far.
+const uint16_t kFloorLostMinRaw = 700U;
+const uint16_t kFloorLostMaxRaw = 900U;
+const uint8_t kFloorLostFrames = 5U;       // this long all three: 0.05 s (proposed)
 }  // namespace config
 
 struct LineReadings {
@@ -63,6 +70,18 @@ struct LinePosition {
 };
 
 LinePosition locateLine(const LineReadings& readings, const LineCalibration& calibration);
+
+// Tells when there's no floor under the sensors (S8). Works without a stored
+// calibration too: one of zeros gives the lowest limit. A line right across
+// all three sensors reads the same, so it counts as no floor.
+class FloorWatch {
+ public:
+  // Call every frame. Returns true while the floor is gone.
+  bool update(const LineReadings& readings, const LineCalibration& calibration);
+
+ private:
+  uint8_t darkFrames_ = 0U;
+};
 
 // The calibration as stored: a layout version, the six values and a CRC, so
 // a half-written or never-written record is rejected.

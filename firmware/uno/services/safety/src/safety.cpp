@@ -60,7 +60,7 @@ MotorOutput SafetySupervisor::update(uint32_t nowMs, uint16_t pwmLimit, bool dri
     if ((nowMs - lastCommandMs_) > config::kLinkTimeoutMs) {
       linkTimedOut_ = true;
       stop();
-    } else if (!driveAllowed) {
+    } else if (!driveAllowed || (noFloor_ && ((leftPercent_ > 0) || (rightPercent_ > 0)))) {
       stop();
     } else {
       // Keep driving.

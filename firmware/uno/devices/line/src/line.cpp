@@ -87,6 +87,28 @@ LinePosition locateLine(const LineReadings& readings, const LineCalibration& cal
   return position;
 }
 
+bool FloorWatch::update(const LineReadings& readings, const LineCalibration& calibration) {
+  for (uint8_t i = 0U; i < kLineSensorCount; ++i) {
+    uint16_t limit = static_cast<uint16_t>(
+        calibration.line[i] - (static_cast<uint16_t>(calibration.line[i] - calibration.floor[i]) / 10U));
+    if (limit < config::kFloorLostMinRaw) {
+      limit = config::kFloorLostMinRaw;
+    } else if (limit > config::kFloorLostMaxRaw) {
+      limit = config::kFloorLostMaxRaw;
+    } else {
+      // within the limits
+    }
+    if (readings.raw[i] < limit) {
+      darkFrames_ = 0U;  // one sensor sees floor
+      return false;
+    }
+  }
+  if (darkFrames_ < config::kFloorLostFrames) {
+    ++darkFrames_;
+  }
+  return darkFrames_ >= config::kFloorLostFrames;
+}
+
 void encodeLineCalibration(const LineCalibration& calibration, uint8_t record[kLineRecordSize]) {
   uint8_t at = 0U;
   record[at] = kRecordVersion;

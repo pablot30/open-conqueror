@@ -45,6 +45,13 @@ class SafetySupervisor {
   // timeout (S3), arm the supervisor or outlast a stop.
   void setTrim(int16_t permille);
 
+  // S8: whether the floor is gone, from the line sensors. Call every frame,
+  // before update(). While it is, a track asked to go forward stops the robot,
+  // and like any stop it holds until a neutral command. Backward still works,
+  // to get away from an edge: the sensors are at the front.
+  void setNoFloor(bool noFloor) { noFloor_ = noFloor; }
+  bool noFloor() const { return noFloor_; }
+
   // Call every loop. pwmLimit is the highest PWM allowed (S10), and
   // driveAllowed is false while the battery is critical (S9).
   MotorOutput update(uint32_t nowMs, uint16_t pwmLimit, bool driveAllowed);
@@ -62,6 +69,7 @@ class SafetySupervisor {
   int8_t rightPercent_ = 0;
   uint32_t lastCommandMs_ = 0U;
   bool linkTimedOut_ = false;
+  bool noFloor_ = false;
   int16_t trimPermille_ = 0;
   bool armed_ = false;  // true once a neutral command has followed the last stop
 };

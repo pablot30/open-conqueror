@@ -36,8 +36,9 @@ namespace {
 // the health message, wraps telemetry's ms at 65536 and sends the sensor
 // message 4 times a second instead of 5, to keep the link under half full;
 // 9 adds moves: the move message from the computer and the result message;
-// 10 adds line tracking: its messages, and fewer of the others while it runs.
-const int32_t kProtocolVersion = 10;
+// 10 adds line tracking: its messages, and fewer of the others while it runs;
+// 11 adds "no floor" (8) to telemetry's faults.
+const int32_t kProtocolVersion = 11;
 
 // Periodic work, in frames of 10 ms. Phases keep messages apart.
 const uint32_t kBatteryEveryFrames = 2U;     // 20 ms
@@ -76,6 +77,8 @@ oc::Mover mover;
 oc::LineFollower lineFollower;
 oc::LineCalibration lineCalibration = {{0U, 0U, 0U}, {0U, 0U, 0U}};  // the stored one (T5)
 bool lineCalibrated = false;
+oc::LineReadings lineReadings = {{0U, 0U, 0U}};  // this frame's
+oc::FloorWatch floorWatch;
 
 // A move's result waits here until the transmit buffer has room for it, so
 // it is never lost to a full buffer and the frame never waits (T2).
@@ -146,6 +149,9 @@ uint8_t faultFlags() {
   if (battery.level() == oc::BatteryLevel::kCritical) {
     flags |= 0x04U;
   }
+  if (safety.noFloor()) {
+    flags |= 0x08U;
+  }
   return flags;
 }
 
@@ -210,7 +216,7 @@ void applyRemote(const oc::RemoteRequest& request, uint32_t nowMs) {
     }
     safety.drive(request.left, request.right, nowMs);
   } else if (request.action == oc::RemoteAction::kStartLine) {
-    if (!lineFollower.active()) {
+    if (!lineFollower.active() && !safety.noFloor()) {
       mover.cancel();
       safety.stop();              // S6: a mode starts from a stop
       safety.drive(0, 0, nowMs);  // the key is the deliberate command that S5 asks for
@@ -271,7 +277,9 @@ void handle(const oc::Command& command, uint32_t nowMs) {
       }
       break;
     case oc::CommandType::kLine:
-      if (!mover.active()) {
+      if (!lineFollower.active() && safety.noFloor()) {
+        lineReport = {true, command.lineId, oc::LineResult::kNoFloor};  // S8: it starts by turning
+      } else if (!mover.active()) {
         lineFollower.request(command.lineId, command.lineSpeed, nowMs);  // a new run, or a resend (S3)
       }
       break;
@@ -442,7 +450,6 @@ void sendCalibration() {
   if (!calibrationWanted) {
     return;
   }
-  const oc::LineReadings now = oc::line_hw::read();
   oc::MessageWriter message('C');
   message.field(static_cast<int32_t>(lineCalibrated ? 1 : 0));
   for (uint16_t value : lineCalibration.floor) {
@@ -451,7 +458,7 @@ void sendCalibration() {
   for (uint16_t value : lineCalibration.line) {
     message.field(static_cast<int32_t>(value));
   }
-  for (uint16_t value : now.raw) {
+  for (uint16_t value : lineReadings.raw) {
     message.field(static_cast<int32_t>(value));
   }
   message.finish();
@@ -470,7 +477,7 @@ void updateLineFollower(uint32_t nowMs) {
     input.headingCdeg = gyro.headingCdeg();
     input.rateCdps = gyro.rateCdps();
     input.gyro = gyroStatusForMotion();
-    input.readings = oc::line_hw::read();
+    input.readings = lineReadings;
     const oc::LineStep step = lineFollower.update(input);
     if (step.drive) {
       safety.drive(step.left, step.right, step.commandMs);
@@ -569,6 +576,11 @@ void runFrame(uint32_t frames, uint32_t nowMs) {
   // The gyro, a move and heading hold come before the supervisor sets the
   // motors, so what they ask for applies in the frame it was worked out in.
   updateGyro(frames);
+  lineReadings = oc::line_hw::read();
+  const bool noFloor = floorWatch.update(lineReadings, lineCalibration);
+  // Line tracking has its own, slower rule: it crosses lines, and it is what
+  // measures the calibration that this check uses.
+  safety.setNoFloor(noFloor && !lineFollower.active());
   updateMover(nowMs);
   updateLineFollower(nowMs);
   updateHeadingHold();

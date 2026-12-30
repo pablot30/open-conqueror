@@ -13,10 +13,10 @@ from typing import Any
 
 BAUD = 9600
 DONGLE_BAUD = 115200  # the R4's USB goes through its ESP32-S3, which needs this rate
-PROTOCOL_VERSION = 10  # the firmware reports its own in the version message
+PROTOCOL_VERSION = 11  # the firmware reports its own in the version message
 
 STATES = {0: "standby", 1: "driving", 2: "stopped"}
-FAULTS = {0x01: "link timeout", 0x02: "battery low", 0x04: "battery critical"}
+FAULTS = {0x01: "link timeout", 0x02: "battery low", 0x04: "battery critical", 0x08: "no floor"}
 # Signal statuses and diagnostic event states (docs/architecture.md, A5).
 SIGNAL_STATUSES = {0: "valid", 1: "init", 2: "substitute", 3: "error", 4: "not available"}
 HOLD_STATES = {0: "off", 1: "holding", 2: "substitute", 3: "no gyro"}
