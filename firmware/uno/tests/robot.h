@@ -31,6 +31,7 @@ struct SimulatedRobot {
   bool echoes = true;
   bool held = false;             // the tracks can't turn it
   double driftDps = 0.0;         // it pulls to the left while it drives
+  bool knownBootloader = true;   // the chip holds the factory bootloader
   bool lineOnFloor = true;       // under the robot, straight ahead at power-on
 
   // --- What a test can see ---
@@ -62,6 +63,9 @@ struct SimulatedRobot {
   int calibrationsStored = 0;
   std::string fromRobot;         // every byte
 };
+
+// Thrown when the firmware restarts into the bootloader, since that never returns.
+struct EnteredBootloader {};
 
 extern SimulatedRobot robot;
 

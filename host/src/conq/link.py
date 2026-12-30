@@ -15,9 +15,10 @@ import os
 import random
 import threading
 import time
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
-from typing import IO, Any, Callable
+from typing import IO, Any, Callable, Iterator
 
 from . import network, protocol
 from .protocol import (Health, IrCode, LineCalibration, LineResult, LineSample, LinkStatus, MoveResult, Sensors,
@@ -146,6 +147,25 @@ class Robot:
             self._serial.close()
             if self._log is not None:
                 self._log.close()
+
+    @contextmanager
+    def raw_serial(self) -> Iterator[Any]:
+        """The open serial port itself, for talking to the UNO's bootloader. Until
+        the block ends nothing else reads it. The port stays open, since opening
+        it again would reset the UNO; the baud rate is put back afterwards."""
+        if self.over_wifi:
+            raise PortError("The bootloader can only be reached over the robot's USB cable for now.")
+        baud = self._serial.baudrate
+        self._running = False
+        self._reader.join(timeout=1)
+        try:
+            yield self._serial
+        finally:
+            self._serial.baudrate = baud
+            self._serial.reset_input_buffer()
+            self._running = True
+            self._reader = threading.Thread(target=self._read_loop, daemon=True)
+            self._reader.start()
 
     def _record(self, direction: str, body: str) -> None:
         message = Message(self.now(), direction, body)

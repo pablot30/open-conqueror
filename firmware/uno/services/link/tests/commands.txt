@@ -54,5 +54,9 @@ L,1,14 -> invalid
 L,1,61 -> invalid
 L,1 -> invalid
 L,1,35,1 -> invalid
+U,328 -> bootloader
+U -> invalid
+U,1 -> invalid
+U,328,1 -> invalid
 X -> invalid
 d,0,0 -> invalid

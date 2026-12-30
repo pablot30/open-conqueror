@@ -23,6 +23,7 @@ enum class CommandType : uint8_t {
   kMove,     // {M,id,kind,value,speed}: a move (F19), within moveRequestValid()'s limits
   kLine,     // {L,id,speed}: line tracking (F6), speed in percent within lineSpeedValid()
   kCalibration,  // {C}: ask for the line sensors' calibration and readings
+  kBootloader,   // {U,328}: restart into the bootloader (D2)
   kInvalid,  // a complete message we don't understand
 };
 

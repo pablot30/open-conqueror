@@ -23,6 +23,7 @@ Facts about the stock robot, in our own words. They come from ELEGOO's schematic
 - [Motor driver](motor-driver.md)
 - [Power](power.md)
 - [Camera board](camera-board.md)
+- [Replacing the UNO's bootloader](replacing-the-uno-bootloader.md), prepared in case we need it
 - [Stock protocol](stock-protocol.md)
 
 ## Flashing the UNO

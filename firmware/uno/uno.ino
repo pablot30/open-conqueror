@@ -7,6 +7,7 @@
 
 #include <battery.h>
 #include <board.h>
+#include <bootloader.h>
 #include <button.h>
 #include <diagnostics.h>
 #include <gyro.h>
@@ -36,8 +37,9 @@ namespace {
 // the health message, wraps telemetry's ms at 65536 and sends the sensor
 // message 4 times a second instead of 5, to keep the link under half full;
 // 9 adds moves: the move message from the computer and the result message;
-// 10 adds line tracking: its messages, and fewer of the others while it runs.
-const int32_t kProtocolVersion = 10;
+// 10 adds line tracking: its messages, and fewer of the others while it runs;
+// 11 adds the request to restart into the bootloader.
+const int32_t kProtocolVersion = 11;
 
 // Periodic work, in frames of 10 ms. Phases keep messages apart.
 const uint32_t kBatteryEveryFrames = 2U;     // 20 ms
@@ -133,6 +135,22 @@ void sendError() {
   message.field(static_cast<int32_t>(1));  // 1: message not understood
   message.finish();
   send(message);
+}
+
+// {U,328}: restarts into the bootloader so this firmware can be replaced
+// without a reset wire (D2). Refused while driving, and if the bootloader
+// isn't the one we know. Answers {U,1} or {U,0}.
+void restartIntoBootloader() {
+  const bool accepted = (safety.state() != oc::DriveState::kDriving) && oc::bootloader::known();
+  oc::MessageWriter message('U');
+  message.field(static_cast<int32_t>(accepted ? 1 : 0));
+  message.finish();
+  send(message);
+  if (accepted) {
+    oc::board::init();  // driver in standby before anything else (SG3)
+    Serial.flush();     // the answer goes out first: at most 64 bytes, 67 ms, under the 250 ms watchdog
+    oc::bootloader::enter();
+  }
 }
 
 uint8_t faultFlags() {
@@ -287,6 +305,9 @@ void handle(const oc::Command& command, uint32_t nowMs) {
     case oc::CommandType::kCamera:
       servoRamp.setTarget(command.pan, command.tilt,
                           command.hasSpeed ? command.speed : oc::config::kServoDefaultSpeedDps);
+      break;
+    case oc::CommandType::kBootloader:
+      restartIntoBootloader();
       break;
     case oc::CommandType::kInvalid:
       sendError();

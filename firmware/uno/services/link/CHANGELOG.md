@@ -2,6 +2,12 @@
 
 What changed in each version of this unit, why, and the robot test behind it. The newest is on top. The rules are in [decision 0012](../../../../docs/decisions/0012-versions-and-a-stable-main.md#update-2026-12-30-changelogs).
 
+## 0.6.0, 2026-12-30
+
+- **What:** the message `{U,328}`, the request to restart into the bootloader. Protocol 11.
+- **Why:** a programmer on the serial line can replace the firmware without the reset wire (D2).
+- **Robot test:** not yet: `bootloader`, over USB ([#155](https://github.com/pablot30/open-conqueror/pull/155)).
+
 ## 0.5.0, 2026-12-29
 
 - **What:** the messages `{L,id,speed}` (line tracking) and `{C}` (calibration). Protocol 10.

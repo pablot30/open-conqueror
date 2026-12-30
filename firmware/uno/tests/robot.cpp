@@ -3,6 +3,7 @@
 #include <Arduino.h>
 #include <avr/wdt.h>
 
+#include <bootloader.h>
 #include <gyro.h>
 #include <ir.h>
 #include <led.h>
@@ -222,6 +223,11 @@ void wdt_reset() { watchdogFedUs = robot.nowUs; }
 // --- The units' hardware code: what each *_hw.cpp does on the real robot ---
 
 namespace oc {
+
+namespace bootloader {
+bool known() { return robot.knownBootloader; }
+void enter() { throw EnteredBootloader(); }
+}  // namespace bootloader
 
 namespace gyro_hw {
 bool begin() { return robot.gyroAnswers; }

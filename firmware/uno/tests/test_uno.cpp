@@ -228,6 +228,41 @@ void theComputersStopStopsEverything() {  // S1, F4
   }
 }
 
+// True if the firmware restarts into the bootloader when asked.
+bool entersTheBootloader() {
+  robot.clear();
+  robot.send("{U,328}");
+  try {
+    robot.run(20U);
+  } catch (const EnteredBootloader&) {
+    return true;
+  }
+  return false;
+}
+
+void neverEntersTheBootloaderWhileMoving() {  // D2, SG3
+  ready();
+  for (Source source : kSources) {
+    start(source);
+    CHECK(!entersTheBootloader());
+    CHECK(robot.messages("U,0").size() == 1U);
+    CHECK(!robot.stopped());
+    robot.keepSending("");
+    robot.send("{S}");
+    robot.run(20U);
+  }
+}
+
+void entersOnlyTheBootloaderItKnows() {  // D2
+  ready();
+  robot.knownBootloader = false;
+  CHECK(!entersTheBootloader());
+  CHECK(robot.messages("U,0").size() == 1U);
+  robot.knownBootloader = true;
+  CHECK(entersTheBootloader());
+  CHECK(robot.standby());
+}
+
 void silenceStopsWhatTheComputerStarted() {  // S3
   const Source fromComputer[] = {Source::kDrive, Source::kTurn, Source::kStraight, Source::kLine};
   ready();
@@ -445,6 +480,8 @@ const Test kTests[] = {
     TEST(aBrokenBatterySensorStopsEverything),
     TEST(motorsNeverGetMoreThanSixVolts),
     TEST(lineTrackingStartsFromAStop),
+    TEST(neverEntersTheBootloaderWhileMoving),
+    TEST(entersOnlyTheBootloaderItKnows),
     TEST(aTurnThatIsHeldGivesUp),
     TEST(losingTheGyroStopsWhatNeedsIt),
     TEST(drivesOnWithoutTheGyro),

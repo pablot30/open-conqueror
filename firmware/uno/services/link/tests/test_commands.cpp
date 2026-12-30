@@ -40,6 +40,9 @@ std::string outcome(const oc::Command& command) {
     case oc::CommandType::kCalibration:
       text << "calibration";
       break;
+    case oc::CommandType::kBootloader:
+      text << "bootloader";
+      break;
     case oc::CommandType::kInvalid:
       text << "invalid";
       break;

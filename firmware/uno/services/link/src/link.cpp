@@ -157,6 +157,10 @@ Command parseMessage(const char* body) {
   if (equals(body, "V")) {
     return make(CommandType::kVersion);
   }
+  // The number makes a corrupted or mistyped message very unlikely to match.
+  if (equals(body, "U,328")) {
+    return make(CommandType::kBootloader);
+  }
   return make(CommandType::kInvalid);
 }
 
