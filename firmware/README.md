@@ -1,6 +1,6 @@
 # Firmware
 
-Our firmware for the robot's UNO, in stage 2, as it passed increment 2 ([roadmap](../docs/roadmap.md)). It drives both tracks from a computer or the IR remote, stops when it should, and reads the gyro, ultrasonic and battery. It can also follow a dark line by itself, the first of increment 3's modes. A second firmware, for the parked Wi-Fi dongle, lives in `dongle/`.
+Our firmware for the robot's UNO, in stage 2, increment 3 ([roadmap](../docs/roadmap.md)). It drives both tracks from a computer or the IR remote, stops when it should, and reads the gyro, ultrasonic and battery. It can also turn by an angle, drive straight for a time, and follow a dark line by itself, the first of increment 3's modes. A second firmware, for the parked Wi-Fi dongle, lives in `dongle/`.
 
 ## Layout
 
@@ -121,7 +121,11 @@ conq camera centre            # straight ahead; also right, down, or precise ang
 conq shell                    # interactive prompt, for people
 conq test --list              # the robot tests in tests/robot/
 conq test                     # run them all; logs and a report go to build/robot-tests/
+conq live                     # watch the telemetry in the browser, and record it
+conq replay                   # the latest recording as one web page; give two to compare them
 ```
+
+`conq --help` lists every command. [Tools](../docs/tools.md#replaying-a-recording) explains the live and replay pages.
 
 Robot tests that move the robot ask for confirmation, or need `--confirm-moves` when run by an agent or script. Questions only a person can answer, such as which way a track turned, can be answered in advance with `--answer tracks_correct=yes`.
 

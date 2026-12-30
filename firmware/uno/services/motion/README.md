@@ -4,7 +4,7 @@
 
 Heading hold. While both tracks are commanded equal, at 15% or faster, the robot should drive straight, so this holds the heading it had when the run began. A small PI controller on the gyro's heading asks for a correction: a few percent added to one track and taken from the other.
 
-Moves (F19): turn on the spot by an angle, or drive straight for a time. A turn controls its turn rate with the gyro, so it works on a table and on carpet, and reports *stuck* when even full power doesn't turn it. Speed holding and the modes come later.
+Moves (F19): turn on the spot by an angle, or drive straight for a time. A turn controls its turn rate with the gyro, so it works on a table and on carpet, and reports *stuck* when even full power doesn't turn it. Speed holding comes later.
 
 | | |
 |---|---|
@@ -12,7 +12,7 @@ Moves (F19): turn on the spot by an angle, or drive straight for a time. A turn 
 | **Interface** | `HeadingHold::update(HoldInput)` returns a `HoldOutput` (correction in tenths of a percent, positive turns left, and a `HoldState`); `headingError(to, from)`. `Mover::request(MoveRequest, nowMs)`, `cancel()`, and `update(MoveInput)`, which returns a `MoveStep`: tracks to ask the supervisor for, whether to stop, and the `MoveResult` when the move ends. The constants are in `config::` in `motion.h` |
 | **Unit tests** | `tests/test_motion.cpp`, with two simple simulated robots: one that turns at a rate set by its track difference plus a steady drift, for heading hold, and one that turns on the spot only above a threshold of power, like tracks skidding on a table or a carpet, for moves. `tests/uses.txt` compiles in the `safety` unit, so a move also runs against the real supervisor |
 | **Monitors** | None of its own. It reacts to the gyro's: see below |
-| **Robot tests** | `tests/robot/heading_hold.py` (floor, 2 m, over the robot's Wi-Fi or a long USB cable). `tests/robot/moves.py` for moves (table, carpet and held), not run on the robot yet (#96). The firmware connects moves to the link in `uno.ino`, and `conq turn` and `conq straight` send them |
+| **Robot tests** | `tests/robot/heading_hold.py` (floor, 2 m, over the robot's Wi-Fi or a long USB cable). `tests/robot/moves.py` for moves (table, carpet and held), passed on 2026-12-29 ([#97](https://github.com/pablot30/open-conqueror/pull/97)). The firmware connects moves to the link in `uno.ino`, and `conq turn` and `conq straight` send them |
 
 ## What it does with the gyro's status
 
@@ -34,7 +34,7 @@ The state goes out in the sensor message: 0 off (not a straight run), 1 holding,
 
 ## Moves
 
-- **A turn** aims for a turn rate that falls as it nears the target: 3 degrees a second for each degree to go, between 15 degrees a second and the rate asked for. A PI controller on the gyro's rate sets the power, starting from the remote's 40%. It ends within 2 degrees of the target, and the robot brakes. The angle counts every frame's heading change, so turns of more than half a circle work. **The gains and limits are first guesses,** tested only on the simulated robots.
+- **A turn** aims for a turn rate that falls as it nears the target: 3 degrees a second for each degree to go, between 15 degrees a second and the rate asked for. A PI controller on the gyro's rate sets the power, starting from the remote's 40%. It ends within 2 degrees of the target, and the robot brakes. The angle counts every frame's heading change, so turns of more than half a circle work. The gains and limits began as guesses, and passed the robot check of 2026-12-29 unchanged: quarter turns ended within 2 degrees, on a table and on carpet.
 - **Stuck (S7).** At full power, turning at less than a quarter of the rate it aims for, for a second: the move ends and asks for a stop. No turn takes more than 10 s.
 - **A straight drive** asks for equal tracks for its time. Heading hold keeps it straight, as for any straight run, so it drives even without the gyro.
 - **Through the supervisor.** A move asks the supervisor for tracks every frame, with the time the request was last refreshed. A move from the link must be resent within 300 ms, or the supervisor's link timeout stops it (S3). If the supervisor stops or refuses it (a stop, no neutral command, the battery), the move ends as *stopped*. When a move ends by itself, it asks for a stop, so the next move needs a neutral command first (S1). A move never asks for zero on both tracks unless the supervisor is already driving: that would be the neutral command that releases a stop, and only a deliberate command may release one (S1, S5).

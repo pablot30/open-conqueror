@@ -2,7 +2,7 @@
 
 Open-source software for the ELEGOO Conqueror tank, rebuilt from scratch through AI-driven development, with everything we learn published along the way.
 
-> **Status: stage 2, increment 2.** Our UNO firmware drives the robot from a computer or the IR remote, stops safely, and reads the gyro, ultrasonic and battery. Heading hold keeps straight runs within a few centimetres over 2 m, tested on the floor over the robot's own Wi-Fi. Increment 2 passed its [test report](docs/test-reports/2026-11-20-increment-2/README.md) on 2026-11-20. Next: the modes. See the [roadmap](docs/roadmap.md) and the [firmware](firmware/README.md).
+> **Status: stage 2, increment 3.** Our UNO firmware drives the robot from a computer or the IR remote, stops safely, reads the gyro, ultrasonic and battery, turns by an angle and follows a line. Heading hold keeps straight runs within a few centimetres over 2 m, tested on the floor over the robot's own Wi-Fi. Increment 2 passed its [test report](docs/test-reports/2026-11-20-increment-2/README.md) on 2026-11-20. Increment 3, the modes, is under way: moves by angle and line tracking passed their robot checks on 2026-12-29. See the [roadmap](docs/roadmap.md) and the [firmware](firmware/README.md).
 
 ## What's new here
 
