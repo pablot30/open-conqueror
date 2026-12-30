@@ -32,6 +32,8 @@ import serial
 from . import __version__, network, protocol, robottest
 from .link import PortError, Robot, choose_port, is_dongle, usb_ports
 
+VERSION_WAIT_S = 0.5  # for the robot's version; without it, there's just no note
+
 
 def repo_root() -> Path:
     """The repository this command runs in, found from the current folder,
@@ -57,12 +59,17 @@ def output(args: argparse.Namespace, data: dict[str, Any], text: str) -> int:
 
 
 def connect(args: argparse.Namespace) -> Robot:
+    """Connects, and says if the robot speaks another protocol."""
     robot = Robot(choose_port(args.port))
     try:
         robot.wait_until_ready()
     except PortError:
         robot.close()
         raise
+    robot.wait_for(lambda: robot.protocol_version, VERSION_WAIT_S)
+    note = protocol.protocol_note(robot.protocol_version)
+    if note:  # on stderr, so --json output stays one JSON object
+        print(f"Note: {note}", file=sys.stderr)
     return robot
 
 

@@ -418,7 +418,8 @@ function open(index) {
   }));
   $("checks-box").hidden = !rec.checks.length;
   const unknown = Object.entries(rec.unknown).map(([kind, n]) => `${kind} (${n})`).join(", ");
-  $("notes").textContent = (rec.skipped ? `${rec.skipped} lines couldn't be read. ` : "")
+  $("notes").textContent = (rec.newer_protocol ? "This recording is from a newer protocol than this conq knows, so some values may be missing or mean something else. Update conq. " : "")
+    + (rec.skipped ? `${rec.skipped} lines couldn't be read. ` : "")
     + (rec.events_left_out ? `The list shows the first ${rec.events.length} events; ${rec.events_left_out} more are left out. ` : "")
     + (unknown ? `Messages this page doesn't show: ${unknown}.` : "");
   refresh();
