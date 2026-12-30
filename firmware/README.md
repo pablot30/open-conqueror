@@ -36,7 +36,7 @@ CI builds the same image on every pull request and keeps it, with the build repo
 
 ## Protocol
 
-This is protocol version 11. Messages are short text inside braces, at 9600 baud. That's what the stock camera firmware's bridge forwards, so the same messages work over Wi-Fi: over the robot's own network since 2026-11-18, and before that through the [Wi-Fi dongle](dongle/README.md), now parked. The firmware ignores anything outside braces.
+This is protocol version 12. Messages are short text inside braces, at 9600 baud. That's what the stock camera firmware's bridge forwards, so the same messages work over Wi-Fi: over the robot's own network since 2026-11-18, and before that through the [Wi-Fi dongle](dongle/README.md), now parked. The firmware ignores anything outside braces.
 
 **From the computer:**
 
