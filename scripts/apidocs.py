@@ -1,5 +1,5 @@
 """Interface pages for the firmware units, and a check that their comments
-follow the form in docs/coding.md (decision 0016).
+follow the form in docs/coding.md (decision 0019).
 
 Used by `python scripts/dev.py apidocs`. Doxygen reads the listed units'
 headers and writes HTML for people and XML for this script. The run fails on

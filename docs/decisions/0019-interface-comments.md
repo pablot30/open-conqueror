@@ -1,4 +1,4 @@
-# 0016: Interface comments in a fixed form, checked in CI
+# 0019: Interface comments in a fixed form, checked in CI
 
 **Date:** 2026-12-21. **Status:** accepted. Adds to [0012](0012-versions-and-a-stable-main.md).
 

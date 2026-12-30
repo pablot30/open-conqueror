@@ -1,5 +1,5 @@
 """Unit tests for scripts/apidocs.py: the interface comments follow the form in
-docs/coding.md (decision 0016). The XML tests run everywhere; the Doxygen
+docs/coding.md (decision 0019). The XML tests run everywhere; the Doxygen
 tests run where Doxygen is installed, as in CI's firmware job."""
 
 import shutil

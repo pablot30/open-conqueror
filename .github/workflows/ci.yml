@@ -49,6 +49,10 @@ jobs:
           version: 1.6.0
       - name: Units (names unique, and a new version for every changed unit)
         run: python3 scripts/dev.py units ${{ github.event_name == 'pull_request' && format('--base origin/{0}', github.base_ref) || '' }}
+      - name: Protocol (messages changed only with a new version, and match conq)
+        # On main it compares with the commit before, in case two pull requests
+        # that took the same number were merged without running CI in between.
+        run: python3 scripts/dev.py protocol --base ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || 'HEAD^1' }}
       - name: Install the pinned Arduino cores and libraries
         run: python3 scripts/dev.py setup
       - name: Build (T8 size limits, no warnings in our code)
@@ -81,7 +85,7 @@ jobs:
         run: sudo apt-get update && sudo apt-get install --yes cppcheck doxygen
       - name: cppcheck
         run: python3 scripts/dev.py lint
-      - name: Interface comments (decision 0016)
+      - name: Interface comments (decision 0019)
         run: python3 scripts/dev.py apidocs
       - name: Keep the interface pages, for the maintainer to read
         uses: actions/upload-artifact@v7
@@ -98,7 +102,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, macos-15, windows-2025]
+        # Intel, because GitHub often has no Apple silicon Mac free and cancels
+        # the job. GitHub retires this image on 2027-11-29.
+        os: [ubuntu-24.04, macos-15-intel, windows-2025]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7

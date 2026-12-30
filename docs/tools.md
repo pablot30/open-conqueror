@@ -148,6 +148,37 @@ The robot's network is named `ELEGOO-` plus a chip ID, has no password, and give
 
 To go back, forget the `ELEGOO-...` network, and on macOS put Wi-Fi back at the top of the service order if you want it there.
 
+### Keeping every test run
+
+`conq test` writes each run to `build/robot-tests/<time>/`, which nothing keeps. Name an archive folder outside the repo once, and `conq test` copies every run there when it ends, as `<time>/`: passed, failed or incomplete, and also after Ctrl+C or an error. It never overwrites: a name that's taken gets `-2`, `-3` and so on. If the copy fails, `conq test` warns and the run stays in `build/`. If no folder is set, it prints a one-line hint. The readable output names the copy, and `--json` gives it as `archive`. Logs may hold personal data, such as network names, so pick a folder outside the repo that isn't shared.
+
+Create a file named `conq.local.ini` at the repo's root. It works the same on macOS, Linux and Windows, Git ignores it, and nothing outside the repo changes:
+
+```ini
+[conq]
+archive = ../conq-runs
+```
+
+A relative path starts at the repo's root; a full path or `~/conq-runs` works too. The environment variable `CONQ_ARCHIVE` wins over the file, for a single run or another folder.
+
+To stop, delete the file. The archive folder is yours: delete it when you no longer want the runs.
+
+## Replaying a recording
+
+`conq replay` turns a recording into one web page and opens it in your browser, with every signal on one timeline (D9): motor power, heading, turn rate, distance, line sensors, battery and frame time, with the commands sent, the robot's state, its faults and the test's steps and checks. It needs no robot, no internet and nothing installed beyond `conq`.
+
+```
+conq replay                                          the latest run in build/robot-tests/
+conq replay docs/test-reports/2026-11-20-increment-2  a run folder: every recording in it
+conq replay build/robot-tests/<time>/logs/stops.jsonl one recording
+```
+
+The page is a single file, `build/replay/<run>.html`, or wherever `--out` says. It holds the run's data, so treat it like the logs before sharing it.
+
+Times are when the computer received each message. In the increment 2 recordings that is within 0.1 s of the robot's own clock. The page shows a gap where there was no valid value for 2.5 s or more, or where the robot marked the value as not valid. The battery's mark comes only once a second since protocol 8, so its gaps can start and end up to a second late.
+
+For other tools, `--csv FOLDER` also writes each recording as a CSV file, with the time in seconds in the first column and one column per signal. A cell is empty when that signal had no new value at that moment.
+
 ## Planned
 
 Nothing yet.

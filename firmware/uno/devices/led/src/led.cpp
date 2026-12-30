@@ -12,6 +12,14 @@ Rgb violet(uint8_t level) {
   return c;
 }
 
+Rgb green(uint8_t level) {
+  Rgb c;
+  c.red = 0U;
+  c.green = level;
+  c.blue = 0U;
+  return c;
+}
+
 Rgb red(uint8_t level) {
   Rgb c;
   c.red = level;
@@ -39,6 +47,8 @@ Rgb ledColor(LedMode mode, uint32_t nowMs) {
       return violet(breath(nowMs));
     case LedMode::kDriving:
       return violet(config::kLedMaxLevel / 2U);
+    case LedMode::kLineTracking:
+      return green(config::kLedMaxLevel / 2U);
     case LedMode::kBatteryLow:
       return red(flashOn(nowMs, config::kLedLowFlashPeriodMs) ? config::kLedMaxLevel : 0U);
     case LedMode::kBatteryCritical:

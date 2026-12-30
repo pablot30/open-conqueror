@@ -6,6 +6,9 @@
 
 #include <stdint.h>
 
+#include <linefollow.h>
+#include <motion.h>
+
 namespace oc {
 
 // The fastest camera speed a message may ask for, in degrees a second.
@@ -17,6 +20,9 @@ enum class CommandType : uint8_t {
   kStop,     // {S}, or the bridge's {"N":100} when a client disconnects
   kVersion,  // {V}
   kCamera,   // {P,pan,tilt} or {P,pan,tilt,speed}; angles 0 to 180 degrees
+  kMove,     // {M,id,kind,value,speed}: a move (F19), within moveRequestValid()'s limits
+  kLine,     // {L,id,speed}: line tracking (F6), speed in percent within lineSpeedValid()
+  kCalibration,  // {C}: ask for the line sensors' calibration and readings
   kInvalid,  // a complete message we don't understand
 };
 
@@ -28,6 +34,9 @@ struct Command {
   uint8_t tilt;   // kCamera
   bool hasSpeed;  // kCamera: the message gave a speed
   uint16_t speed; // kCamera: degrees a second, 0 to kMaxCameraSpeedDps; 0 is as fast as possible
+  MoveRequest move;  // kMove
+  uint8_t lineId;     // kLine
+  uint8_t lineSpeed;  // kLine: percent
 };
 
 // Parses the body of one message, without the braces.

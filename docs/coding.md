@@ -1,6 +1,6 @@
 # Interface comments
 
-How a unit's header describes what each function does, so a person diagnosing a fault can read it, with units and ranges, without reading the code. Decision [0016](decisions/0016-interface-comments.md) chose this form. It applies to the units listed in `APIDOCS_UNITS` in `scripts/dev.py`: only `safety` for now, until the maintainer decides whether others follow.
+How a unit's header describes what each function does, so a person diagnosing a fault can read it, with units and ranges, without reading the code. Decision [0019](decisions/0019-interface-comments.md) chose this form. It applies to the units listed in `APIDOCS_UNITS` in `scripts/dev.py`: only `safety` for now, until the maintainer decides whether others follow.
 
 ## The form
 

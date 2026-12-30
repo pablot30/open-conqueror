@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import os
+import random
 import threading
 import time
 from dataclasses import dataclass
@@ -19,13 +20,17 @@ from pathlib import Path
 from typing import IO, Any, Callable
 
 from . import network, protocol
-from .protocol import Health, IrCode, LinkStatus, Sensors, Telemetry
+from .protocol import (Health, IrCode, LineCalibration, LineResult, LineSample, LinkStatus, MoveResult, Sensors,
+                       Telemetry)
 
 BOOT_SECONDS = 2.0  # opening the robot's USB port restarts the UNO through the USB chip's DTR line
 DONGLE_READY_S = 30.0  # the dongle may still be finding and joining the robot's network
 NETWORK_READY_S = 5.0  # already connected: telemetry comes within a second
 DONGLE_USB_IDS = {(0x2341, 0x1002)}  # Arduino UNO R4 WiFi
 RESEND_PERIOD_S = 0.1  # well inside the firmware's 300 ms link timeout
+TURN_TIMEOUT_S = 12.0  # the firmware gives up on a turn after 10 s
+STRAIGHT_EXTRA_S = 2.0  # a straight drive's own time, plus this
+GYRO_READY_S = 5.0  # after a restart the gyro takes about 1 s to calibrate, longer if the robot is moved
 
 
 class PortError(Exception):
@@ -81,6 +86,7 @@ class Robot:
         self.via_network = network.is_network_port(port)
         self.via_dongle = not self.via_network and (is_dongle(port) if dongle is None else dongle)
         self.link: LinkStatus | None = None  # the dongle's latest report, or the network link's state
+        self.protocol_version: int | None = None  # the robot's, once it has said its version
         self.link_drops: list[float] = []  # times the Wi-Fi link lost the robot
         self._start = time.monotonic()
         self._lock = threading.Lock()
@@ -102,6 +108,11 @@ class Robot:
                 raise PortError(f"Couldn't open {port}: {error}") from error
         self._log: IO[str] | None = log_path.open("w", encoding="utf-8") if log_path else None
         self.on_message: Callable[[Message], None] | None = None
+        # Each move gets a new id: the firmware ignores the id of the move that
+        # just ended, so a late resend can't start it again. The neutral that
+        # comes before each move makes the firmware forget that id, so any
+        # starting id works, even when the robot didn't restart (over Wi-Fi).
+        self._move_id = random.randint(1, 255)
         self._running = True
         self._reader = threading.Thread(target=self._read_loop, daemon=True)
         self._reader.start()
@@ -145,6 +156,8 @@ class Robot:
                 self._log.flush()
         if self.on_message is not None:
             self.on_message(message)
+        if direction == "rx" and body.startswith("V,"):
+            self.protocol_version = protocol.reported_protocol(protocol.parse_message(body)[1])
         if direction == "rx" and body.startswith("W,"):
             self._track_link(protocol.parse_link_status(protocol.parse_message(body)[1]))
 
@@ -216,6 +229,24 @@ class Robot:
                 result.append((message.t, parsed))
         return result
 
+    def move_results(self, since: float = 0.0) -> list[tuple[float, MoveResult]]:
+        result = []
+        for message in self.received(since, "R"):
+            parsed = protocol.parse_move_result(protocol.parse_message(message.body)[1])
+            if parsed is not None:
+                result.append((message.t, parsed))
+        return result
+
+    def line_samples(self, since: float = 0.0) -> list[tuple[float, LineSample]]:
+        parsed = [(m.t, protocol.parse_line_sample(protocol.parse_message(m.body)[1]))
+                  for m in self.received(since, "L")]
+        return [(t, sample) for t, sample in parsed if sample is not None]
+
+    def line_results(self, since: float = 0.0) -> list[tuple[float, LineResult]]:
+        parsed = [(m.t, protocol.parse_line_result(protocol.parse_message(m.body)[1]))
+                  for m in self.received(since, "F")]
+        return [(t, result) for t, result in parsed if result is not None]
+
     def latest(self) -> Telemetry | None:
         samples = self.telemetry()
         return samples[-1][1] if samples else None
@@ -232,6 +263,15 @@ class Robot:
     # --- Commands ---
 
     def wait_until_ready(self) -> None:
+        """Waits until the robot talks, and makes sure it has said its version:
+        over USB it does so when it restarts, and over Wi-Fi it has to be asked.
+        So every recording holds the protocol it was made with. This
+        doesn't wait for the answer."""
+        self._wait_for_telemetry()
+        if self.protocol_version is None:
+            self.send(protocol.VERSION)
+
+    def _wait_for_telemetry(self) -> None:
         """Over USB, waits for the restart that opening the port causes and the
         first telemetry. Over the dongle the robot doesn't restart: waits for
         telemetry, and says why if none comes. Over the robot's network, the
@@ -256,7 +296,9 @@ class Robot:
         return {"via": "network" if self.via_network else "dongle" if self.via_dongle else "usb",
                 "status": self.link.describe() if self.link else None,
                 "rssi_dbm": self.link.rssi_dbm if self.link else None,
-                "drops": [round(t, 2) for t in self.link_drops]}
+                "drops": [round(t, 2) for t in self.link_drops],
+                "protocol": {"robot": self.protocol_version, "conq": protocol.PROTOCOL_VERSION,
+                             "note": protocol.protocol_note(self.protocol_version)}}
 
     def dongle_version(self, timeout: float = 1.0) -> dict[str, str] | None:
         since = self.now()
@@ -284,6 +326,85 @@ class Robot:
         while time.monotonic() < end:
             self.send(message)
             time.sleep(RESEND_PERIOD_S)
+
+    def wait_for_gyro(self) -> None:
+        """Waits until the latest sensor message has a valid gyro. Opening the
+        USB port restarts the robot, and its first telemetry comes before the
+        gyro has calibrated, so a move sent right away ends with "no gyro"."""
+        def valid() -> bool:
+            samples = self.sensors()
+            return bool(samples) and samples[-1][1].gyro_status == 0
+
+        if not self.wait_for(valid, GYRO_READY_S):
+            raise PortError(f"The robot's gyro wasn't ready after {GYRO_READY_S:.0f} s, so no move was sent. "
+                            "Keep the robot still while it starts, and check `conq status`.")
+
+    def next_move_id(self) -> int:
+        self._move_id = self._move_id % 255 + 1
+        return self._move_id
+
+    def move(self, build: Callable[[int], bytes], timeout: float) -> MoveResult | None:
+        """Runs one move (F19): a neutral first, since a move needs one after any
+        stop, then the move message every 100 ms until its result arrives (S3).
+        build(id) makes the message. Without a result in time, sends a stop and
+        returns None."""
+        move_id = self.next_move_id()
+        message = build(move_id)
+        since = self.now()
+
+        def finished() -> MoveResult | None:
+            return next((r for _, r in self.move_results(since) if r.move_id == move_id), None)
+
+        self.send(protocol.NEUTRAL)
+        end = time.monotonic() + timeout
+        while time.monotonic() < end:
+            self.send(message)
+            result = self.wait_for(finished, RESEND_PERIOD_S, poll=0.01)
+            if result is not None:
+                return result
+        self.send(protocol.STOP)
+        return finished()
+
+    def turn(self, degrees: int, rate_dps: int) -> MoveResult | None:
+        protocol.turn_message(1, degrees, rate_dps)  # checks the limits before anything is sent
+        return self.move(lambda i: protocol.turn_message(i, degrees, rate_dps), TURN_TIMEOUT_S)
+
+    def straight(self, percent: int, seconds: float) -> MoveResult | None:
+        protocol.straight_message(1, percent, seconds)
+        return self.move(lambda i: protocol.straight_message(i, percent, seconds), seconds + STRAIGHT_EXTRA_S)
+
+    def follow_line(self, speed: int, seconds: float, stop: bool = True) -> LineResult | None:
+        """Runs line tracking (F6) for this long, resending every 100 ms to keep
+        it alive (S3), then stops it, or just goes quiet if stop is False.
+        Returns the robot's result if it ended by itself, or None if it ran for the whole time."""
+        line_id = self.next_move_id()
+        message = protocol.line_message(line_id, speed)
+        since = self.now()
+
+        def finished() -> LineResult | None:
+            return next((r for _, r in self.line_results(since) if r.line_id == line_id), None)
+
+        try:
+            self.send(protocol.NEUTRAL)
+            end = time.monotonic() + seconds
+            while time.monotonic() < end:
+                self.send(message)
+                result = self.wait_for(finished, RESEND_PERIOD_S, poll=0.01)
+                if result is not None:
+                    return result
+            return None
+        except BaseException:
+            stop = True
+            raise
+        finally:
+            if stop:
+                self.send(protocol.STOP)
+
+    def calibration(self, timeout: float = 1.0) -> LineCalibration | None:
+        since = self.now()
+        self.send(protocol.CALIBRATION)
+        found = self.wait_for(lambda: self.received(since, "C"), timeout)
+        return protocol.parse_calibration(protocol.parse_message(found[-1].body)[1]) if found else None
 
     def drive_for(self, left: int, right: int, seconds: float, stop: bool = True) -> None:
         """Drives for this long, as a deliberate new command: neutral first, then

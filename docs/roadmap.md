@@ -1,6 +1,6 @@
 # Roadmap
 
-**Current stage: 2, after increment 2.** Stages 0 and 1 are done. Increment 1 passed its robot tests on 2026-11-12 ([test report](test-reports/2026-11-12-increment-1/README.md)), and increment 2 on 2026-11-20, with F15 and S4's watchdog reset not covered yet ([test report](test-reports/2026-11-20-increment-2/README.md)). Next is increment 3, the modes. The [architecture](architecture.md) is agreed ([0008](decisions/0008-architecture.md)) and the repo matches it. We finish a stage before starting the next.
+**Current stage: 2, in increment 3.** Stages 0 and 1 are done. Increment 1 passed its robot tests on 2026-11-12 ([test report](test-reports/2026-11-12-increment-1/README.md)), and increment 2 on 2026-11-20, with F15 and S4's watchdog reset not covered yet ([test report](test-reports/2026-11-20-increment-2/README.md)). Increment 3, the modes, is under way: moves by angle and line tracking passed their robot checks on 2026-12-29. The [architecture](architecture.md) is agreed ([0008](decisions/0008-architecture.md)) and the repo matches it. We finish a stage before starting the next.
 
 | Stage | Work | Done when |
 |---|---|---|
@@ -49,6 +49,6 @@ These have no committed order. We'll choose based on what the earlier stages tea
 ## How we work
 
 - GitHub Issues hold the backlog, with one milestone per stage.
-- Work happens on short branches with pull requests. The other vendor's model reviews each one, the author answers every comment, and the maintainer reads the review summary and open points before merging ([decision 0013](decisions/0013-review-by-the-other-vendor.md)). Dependabot's pull requests are the exception: the agent merges them when Codex's review is clean and CI passes.
-- Agents write code and docs and test what they can on a computer, in the roles of [decision 0015](decisions/0015-roles-and-rhythm.md): an orchestrator in each session, builders for `ready` issues, a researcher on Saturdays and a steward on Sundays. The maintainer makes the hard decisions, handles the physical steps and signs off on the robot.
+- Work happens on short branches with pull requests. The other vendor's model reviews each one, and the author answers every comment ([decision 0013](decisions/0013-review-by-the-other-vendor.md)). Agents merge changes to tools and documents, Dependabot's included, once CI and that review pass. The maintainer merges anything that changes what the robot does or touches safety, after its robot test ([decision 0017](decisions/0017-who-merges-what.md)).
+- Agents write code and docs and test what they can on a computer, in the roles of [decision 0015](decisions/0015-roles-and-rhythm.md): an orchestrator in each session, which also builds the agreed `ready` issues when the maintainer asks, a researcher for open requests and a steward on Sundays. The maintainer makes the hard decisions, handles the physical steps and signs off on the robot.
 - Decisions go in [decisions](decisions/README.md), and lessons go in the [notebook](notebook/README.md).

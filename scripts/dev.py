@@ -3,13 +3,16 @@
 Usage:
     python scripts/dev.py setup [--json]                install the pinned Arduino cores and libraries
     python scripts/dev.py build [--target T] [--json]   compile a firmware (default: uno)
-    python scripts/dev.py test [UNIT] [--json]          run the unit tests on this computer
+    python scripts/dev.py test [UNIT] [--json]          run the unit tests on this computer; UNIT uno: the whole firmware
     python scripts/dev.py lint                          run cppcheck on the firmware units
     python scripts/dev.py units [--base REF] [--json]   list the units; with --base, check version bumps
+    python scripts/dev.py protocol [--base REF] [--json]  the messages match conq, and the base unless the version is new
     python scripts/dev.py upload [--target T] [--port P]  flash a firmware
     python scripts/dev.py trace [--increment N] [--json]  each requirement's tests and latest robot result
     python scripts/dev.py docs [--json]                 check the docs' links, IDs and indexes
     python scripts/dev.py apidocs [--json]              interface pages for the listed units, and check their comments
+    python scripts/dev.py status [--json]               open pull requests, decisions, ready issues, last robot test
+    python scripts/dev.py flow [--days N] [--json]      how long changes take, and what waits for the robot
 
 Targets: uno, the robot's UNO (Upload-Cam switch on Upload), and dongle, the
 UNO R4 WiFi that links the computer to the robot over Wi-Fi.
@@ -20,7 +23,9 @@ UNO R4 WiFi that links the computer to the robot over Wi-Fi.
 from __future__ import annotations
 
 import argparse
+import io
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -29,8 +34,12 @@ from pathlib import Path
 from typing import Any
 
 import apidocs
+import changelogs
 import docscheck
+import flow as project_flow
+import protocolcheck
 import sourcediff
+import status as project_status
 import traceability
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -149,7 +158,7 @@ def check_names(units: list[dict[str, Any]]) -> list[str]:
 def unbumped_units(units: list[dict[str, Any]], base: str, root: Path = ROOT) -> list[str]:
     """Units whose code changed since base without a new version (decision 0012).
     Compares with the working tree, so uncommitted changes count too. A change
-    to comments and whitespace alone needs no new version (decision 0016)."""
+    to comments and whitespace alone needs no new version (decision 0019)."""
     git = require("git")
     merge_base = subprocess.run([git, "merge-base", base, "HEAD"], cwd=root, text=True,
                                 capture_output=True, check=False)
@@ -188,16 +197,39 @@ def comments_only(git: str, root: Path, ref: str, path: str) -> bool:
     return sourcediff.same_code(old_text, new_text, path)
 
 
+def changed_files(base: str) -> list[str]:
+    """Files that differ from where this branch left base, new ones included."""
+    git = require("git")
+    ref = subprocess.run([git, "merge-base", base, "HEAD"], cwd=ROOT, text=True,
+                         capture_output=True, check=False).stdout.strip()
+    if not ref:
+        return []  # unbumped_units() reports it
+    names: list[str] = []
+    for cmd in (["diff", "--name-only", ref], ["ls-files", "--others", "--exclude-standard"]):
+        names += subprocess.run([git, *cmd], cwd=ROOT, text=True, capture_output=True,
+                                check=False).stdout.splitlines()
+    return names
+
+
 def units_cmd(args: argparse.Namespace) -> int:
     units = find_units()
     problems = check_names(units)
     if args.base:
         problems += unbumped_units(units, args.base)
+    warnings = (changelogs.unit_problems(ROOT, units)
+                + changelogs.component_problems(ROOT, changed_files(args.base) if args.base else []))
+    if changelogs.REQUIRED:
+        problems, warnings = problems + warnings, []
+    if os.environ.get("GITHUB_ACTIONS") == "true":
+        for warning in warnings:  # GitHub shows these on the pull request
+            print("::warning title=Changelog::" + warning.replace("%", "%25"), file=sys.stderr)
     text = "\n".join(f"{u['firmware']:<7} {u['layer']:<9} {u['name']:<12} {u['version']:<8} {u['path']}"
                      for u in units)
     if problems:
         text += "\n" + "\n".join(problems)
-    return emit({"ok": not problems, "units": units, "problems": problems}, args.json, text)
+    if warnings:
+        text += "\n" + "\n".join(f"warning: {w}" for w in warnings)
+    return emit({"ok": not problems, "units": units, "problems": problems, "warnings": warnings}, args.json, text)
 
 
 # --- Arduino cores and libraries --------------------------------------------
@@ -362,6 +394,8 @@ def test(args: argparse.Namespace) -> int:
     if cache.exists() and TESTING.as_posix() not in cache.read_text(encoding="utf-8", errors="replace"):
         shutil.rmtree(out)  # left over from an older layout; CMake can't reuse it
     names = [u["name"] for u in find_units() if u["has_tests"]]
+    # A firmware's own tests/ folder checks all its units together.
+    names += [target for target in TARGETS if (sketch_dir(target) / "tests").is_dir()]
     if args.unit and args.unit not in names:
         return emit({"ok": False, "problems": [f"no unit with tests called {args.unit}"], "units": names},
                     args.json, f"No unit with tests called {args.unit}. Units with tests: {', '.join(names)}")
@@ -398,6 +432,8 @@ def lint(_: argparse.Namespace) -> int:
         for unit in find_units(target):
             unit_dir = ROOT / unit["path"]
             paths += [str(p) for p in (unit_dir / "src", unit_dir / "tests") if p.is_dir()]
+        if (sketch_dir(target) / "tests").is_dir():
+            paths.append(str(sketch_dir(target) / "tests"))
         if not paths:
             continue
         failed |= run([
@@ -447,6 +483,11 @@ def trace(args: argparse.Namespace) -> int:
     return emit(result, args.json, traceability.as_table(result))
 
 
+def protocol(args: argparse.Namespace) -> int:
+    result = protocolcheck.check(ROOT, args.base)
+    return emit(result, args.json, protocolcheck.as_text(result))
+
+
 def docs(args: argparse.Namespace) -> int:
     result = docscheck.check(ROOT)
     return emit(result, args.json, docscheck.as_text(result))
@@ -466,6 +507,25 @@ def apidocs_cmd(args: argparse.Namespace) -> int:
     return emit(result, args.json, apidocs.as_text(result))
 
 
+def allow_any_title() -> None:
+    """Titles from GitHub may hold characters that Windows' code page lacks, such
+    as emoji: show those as \\U0001f916 rather than lose the whole report."""
+    if isinstance(sys.stdout, io.TextIOWrapper):
+        sys.stdout.reconfigure(errors="backslashreplace")
+
+
+def flow(args: argparse.Namespace) -> int:
+    allow_any_title()
+    result = project_flow.collect(args.days)
+    return emit(result, args.json, project_flow.as_text(result))
+
+
+def status(args: argparse.Namespace) -> int:
+    allow_any_title()
+    result = project_status.collect(ROOT)
+    return emit(result, args.json, project_status.as_text(result))
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -482,10 +542,15 @@ def main() -> int:
     p.add_argument("--json", action="store_true", help="print a JSON report")
     p.set_defaults(func=test)
     sub.add_parser("lint", help="run cppcheck").set_defaults(func=lint)
-    p = sub.add_parser("units", help="list the firmware units")
-    p.add_argument("--base", help="also check that every unit changed since this git ref has a new version")
+    p = sub.add_parser("units", help="list the firmware units, and check their changelogs")
+    p.add_argument("--base", help="also check that every unit changed since this git ref has a new version, and that "
+                                     "conq's and the other firmwares' changelogs changed with their code")
     p.add_argument("--json", action="store_true", help="print a JSON report")
     p.set_defaults(func=units_cmd)
+    p = sub.add_parser("protocol", help="check the robot-computer messages against conq and the protocol version")
+    p.add_argument("--base", help="also check that messages changed since this git ref have a new protocol version")
+    p.add_argument("--json", action="store_true", help="print a JSON report")
+    p.set_defaults(func=protocol)
     p = sub.add_parser("upload", help="flash a firmware")
     p.add_argument("--target", choices=sorted(TARGETS), default="uno", help="which firmware (default: uno)")
     p.add_argument("--port", help="serial port, such as COM3 or /dev/ttyUSB0; found automatically if only one")
@@ -500,6 +565,13 @@ def main() -> int:
     p = sub.add_parser("apidocs", help="interface pages for the listed units, and check their comments")
     p.add_argument("--json", action="store_true", help="print a JSON report")
     p.set_defaults(func=apidocs_cmd)
+    p = sub.add_parser("status", help="the project at a glance, for the session brief (reads GitHub, changes nothing)")
+    p.add_argument("--json", action="store_true", help="print a JSON report")
+    p.set_defaults(func=status)
+    p = sub.add_parser("flow", help="how long changes take, and what waits for the robot (reads GitHub, changes nothing)")
+    p.add_argument("--days", type=int, default=7, help="count merges and robot checks of the last N days (default: 7)")
+    p.add_argument("--json", action="store_true", help="print a JSON report")
+    p.set_defaults(func=flow)
     args = parser.parse_args()
     return args.func(args)
 

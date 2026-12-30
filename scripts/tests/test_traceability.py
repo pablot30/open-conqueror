@@ -90,6 +90,14 @@ class TraceTests(unittest.TestCase):
         tags = traceability.unit_test_tags(root)
         self.assertEqual([(t["test"], t["ids"]) for t in tags], [("stops", ["S1", "F1"]), ("unknown", ["X9"])])
 
+    def test_a_firmwares_own_tests_count_under_its_name(self) -> None:
+        root = self.make_repo({})
+        tests = root / "firmware" / "uno" / "tests"
+        tests.mkdir()
+        (tests / "test_uno.cpp").write_text("void everyStopHolds() {  // S2\n}\n", encoding="utf-8")
+        self.assertIn(("uno", "everyStopHolds", ["S2"]),
+                      [(t["unit"], t["test"], t["ids"]) for t in traceability.unit_test_tags(root)])
+
     def test_unknown_ids_are_reported(self) -> None:
         result = self.trace(self.make_repo({}))
         self.assertEqual([u["id"] for u in result["unknown_ids"]], ["X9"])

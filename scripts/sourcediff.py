@@ -1,7 +1,7 @@
 """Whether a change to a C or C++ file touches only comments and whitespace.
 
 Used by `python scripts/dev.py units --base`: a unit needs a new version when
-its code changes, but not when only its comments do (decision 0016). When in
+its code changes, but not when only its comments do (decision 0019). When in
 doubt, such as a literal or comment that doesn't end, it says the code changed.
 """
 

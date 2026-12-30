@@ -174,6 +174,20 @@ void okStopsAndRepeatsCannotRestart() {  // S2
   CHECK(r.onKey(Key::kUp, 600U).newPress);               // a new press drives again
 }
 
+void keyOneStartsLineTrackingOncePerPress() {  // F10, S1
+  RemoteDriver r;
+  oc::IrCode code = {oc::IrKind::kFrame, 0xFF00U, 0x16U};
+  CHECK(oc::keyFor(code) == Key::kOne);  // as recorded from our remote
+  r.onKey(Key::kUp, 0U);
+  CHECK(r.onKey(Key::kOne, 100U).action == RemoteAction::kStartLine);
+  CHECK(r.update(600U).action == RemoteAction::kNone);     // the arrow's release doesn't stop it
+  CHECK(r.onRepeat(650U).action == RemoteAction::kNone);   // nor do repeats start or drive anything
+  CHECK(r.onKey(Key::kOne, 1000U).action == RemoteAction::kStartLine);  // a new press
+  CHECK(r.onKey(Key::kOne, 1108U).action == RemoteAction::kNone);       // still the same press
+  CHECK(r.onKey(Key::kOne, 1216U).action == RemoteAction::kNone);
+  CHECK(r.onKey(Key::kOk, 1300U).action == RemoteAction::kStop);
+}
+
 void unknownKeysAndRepeatsWithoutAKeyDoNothing() {
   RemoteDriver r;
   CHECK(r.onKey(Key::kNone, 0U).action == RemoteAction::kNone);
@@ -273,6 +287,18 @@ void anotherStopSourceHoldsAgainstTheHeldKey() {  // S1 with F10
   CHECK(rig.frame(10U).left > 0);
 }
 
+void theRemotesKeysDoWhatTheirCodesSay() {  // S2, F10: codes recorded on our remote, 2026-11-15
+  const struct {
+    uint8_t command;
+    Key key;
+  } keys[] = {{0x40U, Key::kOk},   {0x46U, Key::kUp},    {0x15U, Key::kDown},
+              {0x44U, Key::kLeft}, {0x43U, Key::kRight}, {0x16U, Key::kOne}};
+  for (const auto& k : keys) {
+    CHECK(oc::keyFor(IrCode{IrKind::kFrame, 0xFF00U, k.command}) == k.key);
+    CHECK(oc::keyFor(IrCode{IrKind::kFrame, 0x00FFU, k.command}) == Key::kNone);  // another remote's address
+  }
+}
+
 }  // namespace
 
 void runUnitTests() {
@@ -289,10 +315,12 @@ void runUnitTests() {
   arrowsDriveWhileHeldAndStopThreeHundredMsAfter();
   eachArrowHasItsDirection();
   okStopsAndRepeatsCannotRestart();
+  keyOneStartsLineTrackingOncePerPress();
   unknownKeysAndRepeatsWithoutAKeyDoNothing();
   aResentFrameIsTheSamePressButANewOneAfterARelease();
   survivesTheClockWrapping();
   drivesThroughTheSafetySupervisorAndStopsWithoutAFault();
   stopHoldsAgainstRepeatsAndResentFrames();
   anotherStopSourceHoldsAgainstTheHeldKey();
+  theRemotesKeysDoWhatTheirCodesSay();
 }
