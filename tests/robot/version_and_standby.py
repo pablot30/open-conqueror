@@ -13,11 +13,13 @@ MAX_LOOP_US = 5000  # T2
 
 
 def run(t):
+    from conq.protocol import PROTOCOL_VERSION
+
     robot = t.robot
     firmware = robot.version()
     t.check("version reported", bool(firmware and firmware["version"] and firmware["commit"]),
             str(firmware), ["D4"])
-    t.check("protocol version reported", bool(firmware) and firmware.get("protocol") == "8",
+    t.check("protocol version reported", bool(firmware) and firmware.get("protocol") == str(PROTOCOL_VERSION),
             f"protocol {firmware.get('protocol') if firmware else '-'}", ["D4"])
     version_file = Path(__file__).resolve().parents[2] / "firmware" / "uno" / "VERSION"
     if firmware and version_file.is_file():

@@ -327,6 +327,12 @@ CHARTS: list[dict[str, Any]] = [
 ]
 
 
+def newer_protocol(version: dict[str, str]) -> bool:
+    """Whether the recording is from a protocol this conq doesn't know. Older ones it reads."""
+    robot = protocol.reported_protocol(list(version.values()))
+    return robot is not None and robot > protocol.PROTOCOL_VERSION
+
+
 def _text(value: Any, limit: int = MAX_NOTE) -> str:
     return "" if value is None else str(value)[:limit]
 
@@ -357,6 +363,7 @@ def recording(log: Path, report: dict[str, Any] | None = None) -> dict[str, Any]
         "skipped": skipped,
         "unknown": dict(decoder.unknown.most_common(20)),
         "firmware": decoder.version,
+        "newer_protocol": newer_protocol(decoder.version),
         "started": _text(report.get("started"), 40),
         "status": _text(report.get("status"), 20),
         "checks": [[_text(r.get("check")), _text(r.get("status"), 20), _text(r.get("detail"))]
