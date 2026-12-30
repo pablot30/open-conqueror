@@ -35,7 +35,7 @@ CI builds the same image on every pull request and keeps it, with the build repo
 
 ## Protocol
 
-This is protocol version 10. Messages are short text inside braces, at 9600 baud. That's what the stock camera firmware's bridge forwards, so the same messages work over Wi-Fi: over the robot's own network since 2026-11-18, and before that through the [Wi-Fi dongle](dongle/README.md), now parked. The firmware ignores anything outside braces.
+This is protocol version 11. Messages are short text inside braces, at 9600 baud. That's what the stock camera firmware's bridge forwards, so the same messages work over Wi-Fi: over the robot's own network since 2026-11-18, and before that through the [Wi-Fi dongle](dongle/README.md), now parked. The firmware ignores anything outside braces.
 
 **From the computer:**
 
@@ -51,6 +51,7 @@ This is protocol version 10. Messages are short text inside braces, at 9600 baud
 | `{M,id,kind,value,speed}` | A move (F19), added in protocol 9. `id`: 1 to 255. `kind` 1 turns on the spot: `value` in degrees, -720 to 720 and not 0, positive left (counterclockwise seen from above); `speed` the fastest turn rate, 10 to 180 degrees a second. `kind` 2 drives straight: `value` in tenths of a second, 1 to 100; `speed` -100 to 100 percent and not 0, negative backward. Anything else gets `{E,1}`. Send `{D,0,0}` first, as for driving, then resend the same message at least every 200 ms while the move runs: the same id keeps it alive, and without it the robot stops after 300 ms (S3). A new id starts a new move; the id of the move that just ended is ignored, so use a new id for each move. A drive message, from the computer or the IR remote, ends a running move |
 | `{L,id,speed}` | Track a line (F6), added in protocol 10. `id`: 1 to 255; `speed`: 15 to 60 percent. It works like a move: send `{D,0,0}` first, then resend it at least every 200 ms, with a new id for each run. A drive message ends it; a move message is ignored while it runs |
 | `{C}` | Ask for the line sensors' calibration. Added in protocol 10 |
+| `{U,328}` | Restart into the bootloader, so the firmware can be replaced without the USB cable's reset (D2). Refused while driving. The bootloader talks at 115200 baud and starts the firmware again after about a second of silence. Added in protocol 11; see the [bootloader unit](uno/hal/bootloader/README.md) |
 
 **From the robot:**
 
@@ -65,6 +66,7 @@ This is protocol version 10. Messages are short text inside braces, at 9600 baud
 | `{L,seq,phase,rate,left,middle,right}` | 10 times a second while tracking a line. `seq` counts these messages modulo 100, so their 100 ms steps survive a Wi-Fi link that delivers them in bunches. `phase`: 1 waiting, 2 sweeping left, 3 sweeping right, 4 returning to the line, 5 following, 6 searching, 7 searching the other side. `rate`: the gyro's, in degrees a second. Then how dark each sensor sees, 0 to 100 percent. While these run, telemetry comes 5 times a second and the sensor message once a second. Added in protocol 10 |
 | `{F,id,result}` | Line tracking ended, sent once. `id` is 0 if the IR remote started it. `result`: 1 stopped, 2 line lost, 3 no contrast, 4 no floor, 5 stuck, 6 no gyro, 7 timed out. Added in protocol 10 |
 | `{C,stored,floor...,line...,now...}` | The line sensors: 1 if a calibration is stored, then three values each for the floor, the line and the readings now, in the order left, middle, right. Sent on request and after each calibration. Added in protocol 10 |
+| `{U,accepted}` | The answer to `{U,328}`. 1: restarting into the bootloader now. 0: refused, because the robot is driving or its bootloader isn't the factory one. Added in protocol 11 |
 | `{E,1}` | A message wasn't understood |
 
 **Link budget.** At 9600 baud the link carries about 960 bytes a second, and the robot's messages should use at most half, so the Wi-Fi bridge, which runs at the same speed, keeps headroom. Since protocol 8 the slow-changing fields (longest frame time, battery status) are in the once-a-second health message, telemetry's `ms` wraps at 65536, and the sensor message comes 4 times a second. The move result is at most 17 bytes, once a move. Typical use, from the message lengths seen on the robot: about 38%. With every field at its widest at once and two IR codes a second: about 51%, which needs a broken battery reading (5-digit millivolts) to happen; with a working one, about 48%. While tracking a line, the line messages (typically 23 bytes) replace half of telemetry and most sensor messages, which comes to about 47% (calculated, not measured).

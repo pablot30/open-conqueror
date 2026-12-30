@@ -167,6 +167,12 @@ void parsesLineTracking() {  // F6
     CHECK(oc::parseMessage(body).type == CommandType::kInvalid);
   }
   CHECK(oc::parseMessage("C").type == CommandType::kCalibration);  // T5
+  // D2: only the exact request restarts the UNO into its bootloader.
+  CHECK(oc::parseMessage("U,328").type == CommandType::kBootloader);
+  CHECK(oc::parseMessage("U").type == CommandType::kInvalid);
+  CHECK(oc::parseMessage("U,32").type == CommandType::kInvalid);
+  CHECK(oc::parseMessage("U,3280").type == CommandType::kInvalid);
+  CHECK(oc::parseMessage("U,1").type == CommandType::kInvalid);
   CHECK(oc::parseMessage("C,1").type == CommandType::kInvalid);
 }
 

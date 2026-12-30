@@ -13,7 +13,7 @@ from typing import Any
 
 BAUD = 9600
 DONGLE_BAUD = 115200  # the R4's USB goes through its ESP32-S3, which needs this rate
-PROTOCOL_VERSION = 10  # the firmware reports its own in the version message
+PROTOCOL_VERSION = 11  # the firmware reports its own in the version message
 
 STATES = {0: "standby", 1: "driving", 2: "stopped"}
 FAULTS = {0x01: "link timeout", 0x02: "battery low", 0x04: "battery critical"}
@@ -154,6 +154,7 @@ LINE_RESULTS = {1: "stopped", 2: "line lost", 3: "no contrast between floor and 
                 5: "stuck", 6: "no gyro", 7: "timed out"}
 LINE_SPACING_MM = 13.0  # between neighbouring sensors, measured on our robot
 CALIBRATION = b"{C}"
+BOOTLOADER = b"{U,328}"  # restart into the bootloader (D2, protocol 11); answered by {U,1} or {U,0}
 
 
 def line_message(line_id: int, speed: int) -> bytes:
