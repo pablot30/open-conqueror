@@ -82,6 +82,23 @@ void plausibilityMonitor() {  // A5
   CHECK(!oc::batteryReadingPlausible(adcFor(12000U)));
 }
 
+void eachLevelStartsAtItsVoltage() {  // S9
+  const struct {
+    uint32_t millivolts;
+    BatteryLevel level;
+  } cases[] = {{7300U, BatteryLevel::kOk},
+               {7050U, BatteryLevel::kOk},
+               {6950U, BatteryLevel::kLow},
+               {6450U, BatteryLevel::kLow},
+               {6350U, BatteryLevel::kCritical}};
+  for (const auto& c : cases) {
+    BatteryMonitor battery;
+    settle(battery, 8000U);  // a charged battery that runs down
+    settle(battery, c.millivolts);
+    CHECK(battery.level() == c.level);
+  }
+}
+
 }  // namespace
 
 void runUnitTests() {
@@ -92,4 +109,5 @@ void runUnitTests() {
   levelsHaveHysteresis();
   briefDipDoesNotCut();
   pwmLimitKeepsMotorsAtSixVolts();
+  eachLevelStartsAtItsVoltage();
 }
