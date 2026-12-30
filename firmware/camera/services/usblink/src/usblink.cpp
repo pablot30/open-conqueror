@@ -48,6 +48,7 @@ Request requestIn(const char* body) {
     case 'N': return alone ? Request::kNetwork : Request::kUnknown;
     case 'B': return alone ? Request::kUpdates : Request::kUnknown;
     case 'F': return alone ? Request::kInstall : Request::kUnknown;
+    case 'R': return alone ? Request::kRobot : Request::kUnknown;
     case 'W': return alone ? Request::kUnknown : Request::kWifi;
     case 'K': return alone ? Request::kUnknown : Request::kKeys;
     default: return Request::kUnknown;

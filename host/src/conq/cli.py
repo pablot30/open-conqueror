@@ -9,7 +9,8 @@ repo's root, or in CONQ_ARCHIVE.
 The port is the robot's own USB cable, the Wi-Fi dongle, an Arduino UNO R4
 WiFi (firmware/dongle/) that conq recognises by its USB IDs, or the robot's
 own Wi-Fi network: --port tcp:192.168.4.1:100 once this computer has joined
-the robot's ELEGOO-... network. Opening the robot's USB port restarts the UNO,
+the robot's ELEGOO-... network. With our own firmware on the camera board, and
+the board paired with this computer (conq board pair), it is --port board. Opening the robot's USB port restarts the UNO,
 so each command waits about 2 s first. Over Wi-Fi the robot doesn't restart,
 and commands report if the Wi-Fi link drops.
 """
@@ -653,7 +654,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--version", action="version", version=f"conq {__version__}")
     common = argparse.ArgumentParser(add_help=False)
     common.add_argument("--port", help="serial port, such as COM3 or /dev/ttyUSB0, "
-                        "or the robot's network: tcp:192.168.4.1:100")
+                        "the robot's network: tcp:192.168.4.1:100, or the paired camera board: board")
     common.add_argument("--json", action="store_true", help="print one JSON object")
     sub = parser.add_subparsers(dest="command", required=True)
 

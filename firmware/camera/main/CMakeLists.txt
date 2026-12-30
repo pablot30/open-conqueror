@@ -6,6 +6,6 @@ file(GLOB UNIT_INCLUDE_DIRS LIST_DIRECTORIES true ${CMAKE_CURRENT_LIST_DIR}/../*
 idf_component_register(
   SRCS main.cpp ${UNIT_SOURCES}
   INCLUDE_DIRS . ${UNIT_INCLUDE_DIRS} ../src/generated
-  PRIV_REQUIRES app_update esp32-camera esp_driver_gpio esp_driver_usb_serial_jtag esp_eth esp_event
+  PRIV_REQUIRES app_update esp32-camera esp_driver_gpio esp_driver_uart esp_driver_usb_serial_jtag esp_eth esp_event
     esp_netif esp_psram esp_timer esp_wifi lwip mbedtls nvs_flash spi_flash)
 target_compile_options(${COMPONENT_LIB} PRIVATE -Wall -Wextra -Werror -Wno-missing-field-initializers)

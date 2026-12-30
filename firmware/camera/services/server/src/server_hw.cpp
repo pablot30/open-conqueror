@@ -1,11 +1,13 @@
 #include "server.h"
 
 #include <atomic>
+#include <errno.h>
 #include <memory>
 #include <new>
 #include <stdio.h>
 #include <string.h>
 
+#include "bridge.h"
 #include "crypto.h"
 #include "esp_system.h"
 #include "esp_timer.h"
@@ -15,6 +17,7 @@
 #include "pairing.h"
 #include "settings.h"
 #include "slots.h"
+#include "unoline.h"
 #include "updater.h"
 
 namespace oc {
@@ -80,6 +83,80 @@ bool sendResult(int client, UpdateResult result) {
   return sendText(client, text);
 }
 
+// The bridge's two ends. Never waits for either: what doesn't fit is refused whole.
+class RobotPort : public BridgePort {
+ public:
+  explicit RobotPort(int client) : client_(client) {}
+
+  bool toComputer(const char* text, size_t length) override {
+    if (length > sizeof waiting_ - used_) {
+      return false;
+    }
+    memcpy(waiting_ + used_, text, length);
+    used_ += length;
+    return true;
+  }
+  bool toUno(const char* text, size_t length) override { return unoline::write(text, length); }
+  void stopRobot() override { unoline::stopRobot(); }
+
+  // Sends what the network takes now. False if the connection is broken.
+  bool flush() {
+    if (used_ == 0U) {
+      return true;
+    }
+    const ssize_t n = send(client_, waiting_, used_, MSG_DONTWAIT);
+    if (n < 0) {
+      return errno == EAGAIN || errno == EWOULDBLOCK;
+    }
+    used_ -= static_cast<size_t>(n);
+    memmove(waiting_, waiting_ + n, used_);
+    return true;
+  }
+
+ private:
+  int client_;
+  char waiting_[512] = {};
+  size_t used_ = 0U;
+};
+
+uint32_t nowMs() { return static_cast<uint32_t>(esp_timer_get_time() / 1000); }
+
+// Until the connection ends, however it ends. The bridge stops the robot then.
+void carryMessages(int client, const Pairing& pairing) {
+  uint8_t toBoard[kProofSize];
+  uint8_t toComputer[kProofSize];
+  if (!pairing.sessionKey(Pairing::Direction::kToBoard, toBoard) ||
+      !pairing.sessionKey(Pairing::Direction::kToComputer, toComputer) || !sendText(client, "{R,0}\n")) {
+    return;
+  }
+  uint8_t bytes[128];
+  while (unoline::read(bytes, sizeof bytes) > 0U) {
+    // What the UNO said before anyone listened is old.
+  }
+  RobotPort port(client);
+  Bridge bridge(crypto::hmacSha256, toBoard, toComputer, port, nowMs());
+  while (bridge.update(nowMs()) && port.flush()) {
+    fd_set readable;
+    FD_ZERO(&readable);
+    FD_SET(client, &readable);
+    timeval wait = {};
+    wait.tv_usec = 10000;
+    if (select(client + 1, &readable, nullptr, nullptr, &wait) > 0) {
+      const ssize_t n = recv(client, bytes, sizeof bytes, MSG_DONTWAIT);
+      if (n == 0 || (n < 0 && errno != EAGAIN && errno != EWOULDBLOCK)) {
+        return;
+      }
+      for (ssize_t i = 0; i < n; ++i) {
+        bridge.fromComputer(bytes[i], nowMs());
+      }
+    }
+    const size_t n = unoline::read(bytes, sizeof bytes);
+    for (size_t i = 0; i < n; ++i) {
+      bridge.fromUno(bytes[i]);
+    }
+  }
+}
+
 // False: the connection is over. Restarts the board if the update is installed.
 bool install(int client, const Keys& keys) {
   uint8_t start[kPackageStart];
@@ -108,6 +185,7 @@ bool install(int client, const Keys& keys) {
   result = updater.finish();
   sendResult(client, result);
   if (result == UpdateResult::kOk) {
+    unoline::stopRobot();
     shutdown(client, SHUT_WR);
     vTaskDelay(pdMS_TO_TICKS(500));  // the answer goes out first
     esp_restart();
@@ -142,6 +220,10 @@ void serve(int client) {
   while (receiveMessage(client, reader, 0)) {
     char text[128];
     const Request request = requestIn(reader.body());
+    if (request == Request::kRobot) {
+      carryMessages(client, pairing);
+      return;
+    }
     if (request == Request::kInstall) {
       if (!install(client, keys)) {
         return;

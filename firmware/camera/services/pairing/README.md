@@ -7,7 +7,7 @@ The computer and the board prove to each other that they hold the same key, with
 | | |
 |---|---|
 | **Requirements** | S11 |
-| **Interface** | `Pairing::ask()`, `Pairing::check()` |
+| **Interface** | `Pairing::ask()`, `check()`, `sessionKey()` |
 | **Unit tests** | `tests/test_pairing.cpp`, with the usblink unit compiled in (`tests/uses.txt`) |
 
 ## How it works
@@ -16,4 +16,4 @@ Each side sends a new random number. Each proof is HMAC-SHA256, under the shared
 
 ## What it doesn't do
 
-It proves who is there when a connection starts. It doesn't protect or hide what follows, so someone who can change traffic on the network could still interfere. Updates don't depend on it, because their signature is checked. **Driving commands will need a proof in every message,** when the board carries them to the UNO.
+It proves who is there when a connection starts. It doesn't protect or hide what follows by itself. Updates don't depend on it, because their signature is checked. Messages for the robot each carry their own proof, with keys that `sessionKey()` makes for that connection ([bridge](../bridge/README.md)).

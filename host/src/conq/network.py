@@ -19,6 +19,7 @@ import time
 from typing import Callable
 
 PREFIX = "tcp:"
+BOARD = "board"  # the paired camera board, with our firmware on it (robotlink.py)
 DEFAULT_PORT = 100
 HEARTBEAT = b"{Heartbeat}"
 LINK_TIMEOUT_S = 3.5  # as the dongle's kLinkTimeoutMs
@@ -28,12 +29,16 @@ MAX_MESSAGE = 96  # braces included, as the dongle: longer messages are dropped
 
 
 def is_network_port(port: str) -> bool:
-    return port.lower().startswith(PREFIX)
+    return port.lower().startswith(PREFIX) or is_board_port(port)
+
+
+def is_board_port(port: str) -> bool:
+    return port.lower() == BOARD or port.lower().startswith(BOARD + ":")
 
 
 def parse_address(port: str) -> tuple[str, int]:
     """'tcp:192.168.4.1:100' or 'tcp:192.168.4.1' to (host, port)."""
-    rest = port[len(PREFIX):] if is_network_port(port) else port
+    rest = port[len(PREFIX):] if port.lower().startswith(PREFIX) else port
     host, _, number = rest.rpartition(":") if ":" in rest else (rest, "", "")
     if not host:
         raise ValueError(f"{port}: give the address as tcp:HOST or tcp:HOST:PORT, such as tcp:192.168.4.1:100")
@@ -51,7 +56,7 @@ class NetworkLink:
     called from the reading thread when the connection is lost or opened again."""
 
     def __init__(self, port: str, on_change: Callable[[bool, str], None] | None = None) -> None:
-        self.address = parse_address(port)
+        self.address = self._find(port)
         self.on_change = on_change
         self._lock = threading.Lock()  # writes come from two threads
         self._socket: socket.socket | None = None
@@ -62,14 +67,31 @@ class NetworkLink:
         error = self._open()
         if error:
             host, tcp_port = self.address
-            raise OSError(f"couldn't reach the robot at {host}:{tcp_port} ({error}). Is this computer "
-                          "on the robot's ELEGOO-... Wi-Fi network, and the robot switched on?")
+            raise OSError(f"couldn't reach the robot at {host}:{tcp_port} ({error}). {self._hint()}")
+
+    # What differs with our own firmware on the camera board (robotlink.py).
+
+    def _find(self, port: str) -> tuple[str, int]:
+        return parse_address(port)
+
+    def _hint(self) -> str:
+        return "Is this computer on the robot's ELEGOO-... Wi-Fi network, and the robot switched on?"
+
+    def _connect(self) -> socket.socket:
+        return socket.create_connection(self.address, timeout=OPEN_TIMEOUT_S)
+
+    def _timeout_s(self) -> float:
+        return LINK_TIMEOUT_S
+
+    def _seal(self, data: bytes) -> bytes:
+        """What to send for these messages. Called with the lock held."""
+        return data
 
     def _open(self) -> str:
         """Opens the connection; returns why it failed, or '' if it worked."""
         self._last_attempt = time.monotonic()
         try:
-            sock = socket.create_connection(self.address, timeout=OPEN_TIMEOUT_S)
+            sock = self._connect()
         except OSError as error:
             return str(error) or type(error).__name__
         sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
@@ -98,7 +120,7 @@ class NetworkLink:
             if self._socket is None:
                 return  # dropped while the connection is down
             try:
-                self._socket.sendall(data)
+                self._socket.sendall(self._seal(data))
             except OSError:
                 pass  # the reading thread notices and reports the loss
 
@@ -127,8 +149,8 @@ class NetworkLink:
             self._lose("the camera board closed the connection")
             return b""
         if data is None:
-            if time.monotonic() - self._last_rx > LINK_TIMEOUT_S:
-                self._lose(f"no message from the camera board for {LINK_TIMEOUT_S} s")
+            if time.monotonic() - self._last_rx > self._timeout_s():
+                self._lose(f"no message from the camera board for {self._timeout_s()} s")
             return b""
         self._last_rx = time.monotonic()
         return self._split(data)

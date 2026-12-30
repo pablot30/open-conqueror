@@ -2,7 +2,7 @@
 
 Our own firmware for the robot's ESP32-S3 camera board ([#153](https://github.com/pablot30/open-conqueror/issues/153), [decision 0018](../../docs/decisions/0018-camera-board-in-parallel.md)). **It hasn't run on the real board yet.**
 
-Over USB it reports its version, memory and image sensor, and sends photos. Over Wi-Fi it takes signed updates of itself from a paired computer. It doesn't touch the pins that go to the UNO yet, so **the robot can't drive over Wi-Fi until the factory firmware is back on the board**.
+Over USB it reports its version, memory and image sensor, and sends photos. Over Wi-Fi it takes signed updates of itself from a paired computer, and carries that computer's messages to the UNO and back. **Driving through it has only been simulated.** Until it has passed on the robot, put the factory firmware back after each desk session.
 
 ## Desk test
 
@@ -67,9 +67,23 @@ If anything goes wrong, step 6 still works: the chip's own loader is in ROM, and
 
 Flashing `camera-flash-at-0.bin` over USB erases the Wi-Fi password and keys, so pair again after it. To remove everything from your computer, delete the `.open-conqueror` folder.
 
+## The robot, through the board
+
+**Rehearsed in simulation only, on 2026-12-31.** With the board paired, on the robot, and the Upload-Cam switch on Cam:
+
+```
+conq status --port board
+```
+
+Every `conq` command works with `--port board`, or with `CONQ_PORT=board` set once. If the board's address has changed, use `--port board:<address>`. Only one computer can be connected at a time.
+
+Only the paired computer can drive. When it disconnects or goes silent, the robot stops and waits for a neutral. [bridge](services/bridge/README.md) says how messages are protected and what stops the robot in each case.
+
+**Don't connect USB while the board is on the robot** ([why](../../docs/hardware/camera-board.md#hardware)).
+
 ## Messages
 
-Text in braces over USB, protocol version 2. Everything outside braces is ignored.
+Text in braces over USB, protocol version 3. Everything outside braces is ignored.
 
 | Request | Answer |
 |---|---|
@@ -83,12 +97,13 @@ Text in braces over USB, protocol version 2. Everything outside braces is ignore
 | A wrong setting | `{E,2}` |
 | Anything else | `{E,1}` |
 
-**Over the network,** on TCP port 7310, both sides first prove that they hold the key ([pairing](services/pairing/README.md)); the board answers `{E,3}` if that fails. Then only `{V}`, `{I}`, `{N}`, `{B}` and updates work:
+**Over the network,** on TCP port 7310, both sides first prove that they hold the key ([pairing](services/pairing/README.md)); the board answers `{E,3}` if that fails. Then only `{V}`, `{I}`, `{N}`, `{B}` and these work:
 
 | The computer sends | The board answers |
 |---|---|
 | `{F}` and the package's first 192 bytes | `{F,0}` to go on, or `{F,reason}` and the end of the connection. The reasons are in `services/updater/src/updater.h` |
 | The firmware | `{F,0}`, and it restarts into the new version; or `{F,reason}` |
+| `{R}` | `{R,0}`. From then on, the connection carries only messages to and from the UNO, each with its proof. The format is in `services/bridge/src/bridge.h` |
 
 ESP-IDF's own log goes to the chip's UART0, not to USB.
 
@@ -98,4 +113,4 @@ CI builds every pull request with ESP-IDF 5.5.7 and keeps one image to flash at 
 
 The flash has two app slots, so that it can update itself over Wi-Fi and go back to the last version that worked. We don't burn any of the chip's eFuses, because that can't be undone.
 
-`python tests/emulator/camera_update.py` rehearses updates in Espressif's emulator, with the real bootloader, flash and signatures. It needs that ESP-IDF environment and Espressif's [QEMU](https://github.com/espressif/qemu) on `PATH`, and takes about 5 minutes. CI doesn't run it.
+`python tests/emulator/camera_update.py` rehearses updates in Espressif's emulator, with the real bootloader, flash and signatures. It needs that ESP-IDF environment and Espressif's [QEMU](https://github.com/espressif/qemu) on `PATH`, and takes about 5 minutes. `python tests/emulator/robot_bridge.py` rehearses driving in the same emulator, joined to the real UNO firmware on its [simulated robot](../uno/tests/README.md), and takes about a minute. CI doesn't run either.

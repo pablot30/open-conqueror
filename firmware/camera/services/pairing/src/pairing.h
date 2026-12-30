@@ -34,15 +34,21 @@ class Pairing {
   // Checks the computer's answer, given without its braces. If it's right, writes
   // the board's own proof. Only the first try counts.
   bool check(const char* body, char out[kLineSize]);
+  // A key that only this connection has, and only this direction. For after
+  // check() has succeeded.
+  enum class Direction : uint8_t { kToBoard, kToComputer };
+  bool sessionKey(Direction direction, uint8_t out[kProofSize]) const;
 
  private:
-  bool prove(const char* who, const uint8_t computers[kRandomSize], uint8_t out[kProofSize]) const;
+  bool prove(const char* who, uint8_t out[kProofSize]) const;
 
   HmacSha256 hmac_;
   const uint8_t* key_;
   size_t keySize_;
   uint8_t random_[kRandomSize];
+  uint8_t computers_[kRandomSize] = {};
   bool used_ = false;
+  bool proven_ = false;
 };
 
 }  // namespace oc
