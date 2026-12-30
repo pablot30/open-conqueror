@@ -185,6 +185,14 @@ class CommandTests(unittest.TestCase):
         self.assertEqual([r["name"] for r in replayed["recordings"]], ["live"])
         self.assertGreaterEqual(replayed["recordings"][0]["messages"], data["messages"])
 
+    def test_it_ends_before_the_recording_is_too_long_to_replay(self) -> None:
+        board = FakeCameraBoard()
+        self.addCleanup(board.stop)
+        with mock.patch.object(replay, "MAX_FILE_BYTES", 5_000), mock.patch.object(live, "MARGIN_BYTES", 4_900):
+            code, data = self.run_conq("live", "--port", board.port, "--seconds", "20")
+            self.assertEqual((code, data["full"]), (0, True))
+            self.assertEqual(self.run_conq("replay")[0], 0)
+
     def test_a_robot_that_is_not_there_leaves_no_recording(self) -> None:
         board = FakeCameraBoard()
         board.stop()

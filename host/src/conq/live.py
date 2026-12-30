@@ -29,6 +29,7 @@ POLL_S = 0.05  # how often the recording is read
 UPDATE_S = 0.1  # how often the page hears: the robot's fastest messages come every 100 ms
 LOOK_S = 1.0  # how often to look for a newer recording
 READ_BYTES = 1_000_000
+MARGIN_BYTES = 1_000_000  # room for what still arrives while a full recording ends
 MAX_LINE = 10_000  # bytes; the longest usable line is far shorter
 MAX_VIEWERS = 8
 
@@ -91,6 +92,11 @@ class Feed:
 
     def start(self) -> None:
         self._thread.start()
+
+    @property
+    def full(self) -> bool:
+        """Whether the recording is nearly as long as `conq replay` can open."""
+        return self._bytes >= replay.MAX_FILE_BYTES - MARGIN_BYTES
 
     def close(self) -> None:
         self._stop.set()
