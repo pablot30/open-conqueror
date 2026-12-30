@@ -82,6 +82,12 @@ class SameCodeTests(unittest.TestCase):
         self.assertFalse(self.same("#if __has_include(<a//b.h>)\n#endif\n", "#if __has_include(<a//c.h>)\n#endif\n"))
         self.assertTrue(self.same("#include <a.h> // x\n", "#include <a.h> // y\n"))
 
+    def test_spaces_inside_header_names_are_code(self) -> None:
+        self.assertFalse(self.same("#include <a  b.h>\n", "#include <a b.h>\n"))
+        self.assertFalse(self.same("int a;\n#include <a\tb.h>\n", "int a;\n#include <a b.h>\n"))
+        self.assertFalse(self.same("#if __has_include(<a  b.h>)\n#endif\n", "#if __has_include(<a b.h>)\n#endif\n"))
+        self.assertTrue(self.same("#include  <a.h>\nbool c = a <  b;\n", "#include <a.h>\nbool c = a < b;\n"))
+
     def test_doubt_means_code(self) -> None:
         # An unterminated comment or literal, or a digit separator.
         self.assertFalse(self.same("/* open\n", "/* open more\n"))

@@ -19,8 +19,11 @@ SPLICE = re.compile(r"\\\r?\n")
 RAW_QUOTE = re.compile(r'R"')
 # A line, comments already removed, that has opened a header name such as
 # <a//b.h>, where // and /* aren't comments.
-OPEN_HEADER_NAME = re.compile(
-    r"(?:^\s*#\s*(?:include|include_next|import)\s*|__has_include\s*\(\s*)<[^>]*$")
+HEADER_NAME_START = (r"(?:^[^\S\n]*(?:#|%:)[^\S\n]*(?:include|include_next|import)"
+                     r"|__has_include(?:_next)?[^\S\n]*\()[^\S\n]*<")
+OPEN_HEADER_NAME = re.compile(HEADER_NAME_START + r"[^>]*$")
+# A header name with a space in it, such as <a  b.h>: each space counts there.
+SPACED_HEADER_NAME = re.compile(HEADER_NAME_START + r"[^>\n]*[^\S\n]", re.MULTILINE)
 
 
 def squeeze(code: str) -> str:
@@ -80,7 +83,7 @@ def code_only(text: str) -> str | None:
             return None
         text = SPLICE.sub("", text)
     literals: list[str] = []  # kept as they are
-    code: list[str] = []      # the rest, squeezed at the end
+    code: list[str] = []      # the rest
     pending: list[str] = []
     i, n = 0, len(text)
     while i < n:
@@ -106,7 +109,7 @@ def code_only(text: str) -> str | None:
                 stop = literal_end(text, i, c)
             if stop is None:
                 return None
-            code.append(squeeze("".join(pending)))
+            code += pending
             pending = []
             literals.append(text[i:stop])
             code.append("\0")  # where the literal goes back
@@ -117,8 +120,10 @@ def code_only(text: str) -> str | None:
                 j += 1
             pending.append(text[i:j])
             i = j
-    code.append(squeeze("".join(pending)))
-    parts = "".join(code).strip().split("\0")
+    rest = "".join(code + pending)
+    if SPACED_HEADER_NAME.search(rest):
+        return None  # squeezing could change the header's name: doubt
+    parts = squeeze(rest).strip().split("\0")
     result = [parts[0]]
     for literal, part in zip(literals, parts[1:]):
         result += [literal, part]
