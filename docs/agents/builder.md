@@ -22,7 +22,7 @@ The task that starts you may name an issue. If it doesn't, you started because a
   - Anything else you notice goes into a new issue, not into this change.
 - **Commits.** Commit in small steps, with Conventional Commits messages that name the issue (`Refs #<n>`). Push as you go, so work isn't lost if the session ends.
 - **Tests.** Every change comes with tests that would fail if the code were wrong, and that name the requirement IDs they cover.
-- **Versions.** A unit whose code changes gets a new version in its `library.properties`.
+- **Versions.** A unit whose code changes gets a new version in its `library.properties` and an entry in its `CHANGELOG.md`. Until the robot check has run, the entry says "not yet" under "Robot test".
 - **Docs.** Update the docs that describe what you changed.
 
 ## When you're stuck

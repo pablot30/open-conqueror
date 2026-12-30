@@ -16,7 +16,7 @@ Stage 2, in increment 3. Increment 1, the walking skeleton, passed its robot tes
 - **Record what matters.** Decisions go in `docs/decisions/`, and technical lessons in `docs/notebook/`. Lessons about how to run the project go in `docs/playbook.md`, and milestones and memorable moments in `docs/journey.md`.
 - **The robot is physical.** Don't flash it or run its motors without the maintainer's OK. Before any step where the maintainer touches or watches the robot, say which part and where it is, what will move and for how long, what to do and when, and what to watch for.
 - **People and agents.** Every tool gets commands that run without a prompt, readable output for people and JSON for agents. See `docs/vision.md`.
-- **Units.** Firmware is built from self-contained units, each with its README, version, `src/` and `tests/`. See `docs/architecture.md`.
+- **Units.** Firmware is built from self-contained units, each with its README, version, changelog, `src/` and `tests/`. See `docs/architecture.md`. Work still to do on a unit is a GitHub issue with its `unit:<name>` label (`part:conq` and `part:camera` for those two), never a list in the repo.
 - **Public sources.** Practices borrowed from automotive, aerospace or elsewhere come from public standards, cited, with our own names.
 - **Cross-platform.** Everything must work on macOS, Linux and Windows. Use each language's path APIs and avoid bash-only scripts.
 - **No secrets.** Wi-Fi credentials and personal data stay out of the repo.
@@ -73,7 +73,7 @@ For the reviewer of a pull request. Flag a change that breaks any of these:
 ### Tests and traceability
 
 - Tests check behaviour, would fail if the code were wrong, and name the requirement IDs they cover.
-- A unit whose code changes gets a new version in its `library.properties` (decision 0012).
+- A unit whose code changes gets a new version in its `library.properties`, and an entry in its `CHANGELOG.md` that says what changed, why, and which robot test backs it. `conq`, the camera board and the dongle have one changelog each (decision 0012).
 
 ### Security and privacy
 

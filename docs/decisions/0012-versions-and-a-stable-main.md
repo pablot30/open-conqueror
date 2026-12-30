@@ -1,6 +1,6 @@
 # 0012: Versions for units, components and releases, and a stable `main`
 
-**Date:** 2026-11-16. **Status:** accepted. Adds to [0007](0007-testing-releases-and-traceability.md).
+**Date:** 2026-11-16. **Status:** accepted. Adds to [0007](0007-testing-releases-and-traceability.md). Changelogs added on 2026-12-30 (see the update at the end).
 
 ## Context
 
@@ -53,3 +53,15 @@ Increments aren't tagged. The stable points are releases and their candidates.
 - `conq` keeps its own version and no longer has to match the firmware's. The protocol version is what they must agree on.
 - CI fetches the full git history so it can compare units with the base branch.
 - Generating the release manifest waits for the first release candidate.
+
+## Update, 2026-12-30: changelogs
+
+A version number says that a unit changed, but not what or why. The maintainer wants each part of the software to keep its own history, so it can be maintained on its own over time, and agreed to this:
+
+- **Each UNO unit has a `CHANGELOG.md`.** Every version has an entry with three lines: **What** changed, **Why**, and the **Robot test** that backs it, or "not yet" and what's missing. The newest is on top.
+- **Decisions that only affect one unit** go at the end of its changelog, with their date. Decisions that affect more than one part stay in this folder.
+- **`conq`, the camera board and the dongle have one changelog each,** in `host/`, `firmware/camera/` and `firmware/dongle/`, not one per small piece. Their versions rarely change before a release, so they get a dated line whenever their code changes. That last part is the agents' reading, not the maintainer's words.
+- **A part's backlog is a GitHub label:** `unit:<name>` for a UNO unit, `part:conq` and `part:camera`. A list in each folder would go out of date.
+- **`dev.py units` checks it.** It warns at first, because several pull requests that wait for a robot test were written before this. They add their entries, with the test's result, before they merge. Then #161 makes the check fail.
+
+Versions from before this date were filled in from the git history, the pull requests and the test reports. Where nothing was recorded, the entry says so.
