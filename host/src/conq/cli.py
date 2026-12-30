@@ -27,6 +27,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+import serial
+
 from . import __version__, network, protocol, robottest
 from .link import PortError, Robot, choose_port, is_dongle, usb_ports
 
@@ -334,6 +336,40 @@ def cmd_camera(args: argparse.Namespace) -> int:
         robot.close()
     return output(args, {"ok": True, "words": asked, "pan": pan, "tilt": tilt, "speed": args.speed},
                   f"Camera points {camera_words(pan, tilt)} (pan {pan}, tilt {tilt}).")
+
+
+def cmd_photo(args: argparse.Namespace) -> int:
+    from . import board
+
+    if args.minutes < 0:
+        raise ValueError("the time to keep taking photos can't be negative")
+    path = Path(args.out)
+    port = board.choose_board_port(args.port)
+    try:
+        with serial.Serial(port, timeout=0.2) as usb:
+            camera = board.CameraBoard(usb)
+            firmware = camera.version()
+            info = camera.started_info()
+            data: dict[str, Any] = {"ok": False, "port": port, "firmware": firmware, "board": info.to_dict()}
+            text = f"Camera board {firmware['version']} ({firmware['commit']}): {info.describe()}"
+            if info.camera_error:
+                return output(args, data, text)
+            photos, restarts, start = 0, 0, time.monotonic()
+            photo = b""
+            while not photos or time.monotonic() - start < args.minutes * 60:
+                photo = camera.photo()
+                photos += 1
+                now = camera.info()
+                if now.uptime_ms < info.uptime_ms:
+                    restarts += 1
+                info = now
+    except serial.SerialException as error:
+        raise PortError(f"The connection to {port} failed: {error}") from error
+    path.write_bytes(photo)
+    data.update({"ok": restarts == 0, "board": info.to_dict(), "photos": photos, "restarts": restarts,
+                 "photo": str(path), "bytes": len(photo)})
+    text += f"\n{photos} photo(s), {restarts} restart(s). Saved the last one, {len(photo)} bytes, in {path}"
+    return output(args, data, text)
 
 
 def cmd_ir(args: argparse.Namespace) -> int:
@@ -668,6 +704,12 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--speed", type=int, metavar="DPS",
                    help="degrees a second, 0 to 999; 0 is as fast as possible (default 100)")
     p.set_defaults(func=cmd_camera)
+    p = sub.add_parser("photo", parents=[common],
+                       help="save a photo from the camera board, over its own USB port and with our firmware on it")
+    p.add_argument("--out", default="photo.jpg", metavar="FILE", help="where to save it (default photo.jpg)")
+    p.add_argument("--minutes", type=float, default=0.0,
+                   help="keep taking photos for this long, and report restarts (default 0: one photo)")
+    p.set_defaults(func=cmd_photo)
     sub.add_parser("shell", parents=[common], help="interactive prompt, for people").set_defaults(func=cmd_shell)
     p = sub.add_parser("test", parents=[common], help="run robot tests from tests/robot/")
     p.add_argument("tests", nargs="*", help="test files; all of tests/robot/ if none")

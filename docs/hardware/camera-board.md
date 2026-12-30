@@ -9,6 +9,7 @@ For the ESP32-S3-WROOM-1 version. Sources: its schematic, the stock firmware sou
 - **USB-C cable:** the port's CC pins aren't connected, so a USB-C to USB-C cable doesn't supply power. Use a USB-A to USB-C cable. *(Schematic, confirmed on our robot.)*
 - **Chip and memory, measured on our robot:** ESP32-S3 revision v0.2, 8 MB PSRAM and 8 MB GigaDevice flash. To enter the bootloader, hold BOOT, press RESET, then release BOOT, because esptool's automatic reset didn't work. See the [backup notes](../notebook/2026-11-06-backing-up-the-camera-board.md).
 - **Link to the shield:** a 4-pin cable carrying RX on GPIO3, TX on GPIO40, ground and 5 V.
+- **Camera pins:** XCLK 15, SDA 4, SCL 5, D0 to D7 on 11, 9, 8, 10, 12, 18, 17 and 16, VSYNC 6, HREF 7, PCLK 13. Power-down and reset aren't connected to the chip. These are the settings in our robot's factory firmware, read from our backup on 2026-12-30, and they match Espressif's ESP32-S3-EYE.
 - **Camera:** 24-pin DVP ribbon connector. The sensor on our robot is an OV3660, as reported by the maintainer. A retailer guide lists an OV2640, so other units may differ.
 - **Other:** green LED on GPIO46, boot and reset buttons. Spare GPIOs reach only module pads and test points, not a header.
 - **Build settings ELEGOO specifies:** arduino-esp32 2.0.14, ESP32S3 Dev Module, 8 MB flash, OPI PSRAM, USB CDC on boot.

@@ -97,6 +97,27 @@ jobs:
       - name: Interface comment check, with Doxygen
         run: python3 -m unittest discover -s scripts/tests -p test_apidocs.py -v
 
+  camera:
+    name: Camera board firmware build
+    runs-on: ubuntu-24.04
+    container: espressif/idf:v5.5.7  # the version scripts/dev.py asks for
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build
+        shell: bash
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          . "$IDF_PATH/export.sh"
+          python scripts/dev.py build --target camera
+      - name: Keep the image
+        uses: actions/upload-artifact@v7
+        with:
+          name: firmware-camera-${{ github.sha }}
+          path: |
+            build/camera/camera-flash-at-0.bin
+            build/camera/open-conqueror-camera.elf
+          if-no-files-found: error
+
   tests:
     name: Unit tests (${{ matrix.os }})
     strategy:

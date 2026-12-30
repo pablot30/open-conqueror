@@ -1,13 +1,13 @@
 # Roadmap
 
-**Current stage: 2, in increment 3.** Stages 0 and 1 are done. Increment 1 passed its robot tests on 2026-11-12 ([test report](test-reports/2026-11-12-increment-1/README.md)), and increment 2 on 2026-11-20, with F15 and S4's watchdog reset not covered yet ([test report](test-reports/2026-11-20-increment-2/README.md)). Increment 3, the modes, is under way: moves by angle and line tracking passed their robot checks on 2026-12-29. The [architecture](architecture.md) is agreed ([0008](decisions/0008-architecture.md)) and the repo matches it. We finish a stage before starting the next.
+**Current stage: 2, in increment 3.** Stages 0 and 1 are done. Increment 1 passed its robot tests on 2026-11-12 ([test report](test-reports/2026-11-12-increment-1/README.md)), and increment 2 on 2026-11-20, with F15 and S4's watchdog reset not covered yet ([test report](test-reports/2026-11-20-increment-2/README.md)). Increment 3, the modes, is under way: moves by angle and line tracking passed their robot checks on 2026-12-29. The [architecture](architecture.md) is agreed ([0008](decisions/0008-architecture.md)) and the repo matches it. We finish a stage before starting the next, with one exception: work on stage 3's camera board firmware runs in parallel since 2026-12-30 ([0018](decisions/0018-camera-board-in-parallel.md)).
 
 | Stage | Work | Done when |
 |---|---|---|
 | 0. Organize | Vision, roadmap, requirements, hardware notes | The docs are agreed |
 | 1. Know the robot | Back up the factory firmware, check the sensors and motors one at a time, answer the [open hardware questions](hardware/README.md#open-questions) | Both boards are backed up and verified, and we know the hardware well enough to write our own firmware |
 | 2. Own the UNO | Our UNO firmware and protocol, plus a computer tool to control it, built in small increments that each run on the robot ([0006](decisions/0006-walking-skeleton-first.md)). The repo went public during this stage, once the maintainer was happy with its structure ([0005](decisions/0005-publish-with-first-working-firmware.md)) | Every stage 2 requirement in the [requirements](requirements.md) is checked on the robot, and release 0.1.0 has passed its release candidates ([0007](decisions/0007-testing-releases-and-traceability.md)) |
-| 3. Own the camera board | Our ESP32-S3 firmware, with a Wi-Fi password and a web control page | No ELEGOO code runs on the robot, and every requirement is checked |
+| 3. Own the camera board | Our ESP32-S3 firmware, with wireless flashing of both boards, a Wi-Fi password and a web control page. Started early, next to stage 2 | No ELEGOO code runs on the robot, and every requirement is checked |
 | 4. Stretch the stock hardware | Smoother line following, better heading hold, ultrasonic sweeps, vision and language commands running on a computer over Wi-Fi | Each improvement is measured against the stock firmware, restored from the backup and measured the same way |
 | 5. Upgrade on evidence | Hardware changes where stage 4 hit a measured limit, probably starting with a UNO R4 WiFi and encoders | Decided when we get there |
 

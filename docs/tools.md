@@ -61,7 +61,7 @@ We've only used the macOS commands so far.
 
 ### esptool
 
-Reads and writes the camera board's flash. We use it for firmware backups, and in stage 3 for flashing. **Needed since:** stage 1, and through stage 3 at least.
+Reads and writes the camera board's flash. We use it for firmware backups, and for flashing [our own firmware](../firmware/camera/README.md). **Needed since:** stage 1, and through stage 3 at least.
 
 | | macOS | Linux | Windows |
 |---|---|---|---|
@@ -106,6 +106,10 @@ Build and run the firmware's unit tests on the computer. **Needed since:** stage
 ### cppcheck, optional
 
 CI runs it on every pull request, so it doesn't need to be on your computer. Install it only to run `python scripts/dev.py lint` locally: `brew install cppcheck` on macOS, the distro's `cppcheck` package on Linux, or `winget install Cppcheck.Cppcheck` on Windows. Remove it the same way.
+
+### ESP-IDF, only in CI
+
+Espressif's tools for building the camera board's firmware ([firmware/camera](../firmware/camera/README.md)). CI runs version 5.5.7 in Espressif's own container, `espressif/idf:v5.5.7`, and keeps the image, so it doesn't need to be on your computer.
 
 ### Doxygen, optional
 

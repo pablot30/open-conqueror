@@ -15,6 +15,7 @@ The firmware is built from self-contained **units**, grouped in the four layers 
 | `uno/hal/` | `board`: the motor driver, battery divider and MODE button pins. `pinchange`: the one pin-change interrupt that the ultrasonic echo and the IR receiver share. Device units keep their own hardware code in files ending in `_hw.cpp`, which only build for the board |
 | `uno/modes/` | `linefollow` (line tracking). The other modes come next |
 | `dongle/` | A second firmware, for the UNO R4 WiFi that links the computer to the robot over Wi-Fi. Parked since 2026-11-16, because it hangs. See its [README](dongle/README.md) |
+| `camera/` | A third firmware, for the robot's ESP32-S3 camera board. Early work, not run on the board yet. See its [README](camera/README.md) |
 | `testing/` | The shared unit test harness, built with CMake on the host computer |
 
 `python scripts/dev.py units` lists the units and their versions, and warns about a version without a changelog entry. `python scripts/dev.py apidocs` builds the interface pages of the units whose comments follow the [form](../docs/coding.md). Unit tests name the requirements they check in a comment, as described in [testing](testing/README.md).

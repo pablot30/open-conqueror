@@ -14,8 +14,10 @@ Usage:
     python scripts/dev.py status [--json]               open pull requests, decisions, ready issues, last robot test
     python scripts/dev.py flow [--days N] [--json]      how long changes take, and what waits for the robot
 
-Targets: uno, the robot's UNO (Upload-Cam switch on Upload), and dongle, the
-UNO R4 WiFi that links the computer to the robot over Wi-Fi.
+Targets: uno, the robot's UNO (Upload-Cam switch on Upload); dongle, the
+UNO R4 WiFi that links the computer to the robot over Wi-Fi; and camera, the
+robot's ESP32-S3 camera board. The camera board builds with ESP-IDF instead of
+arduino-cli, normally in CI; firmware/camera/README.md says how to flash it.
 
 --json prints one JSON object for agents and scripts instead of text for people.
 """
@@ -48,7 +50,8 @@ TESTING = FIRMWARE / "testing"
 BUILD = ROOT / "build"
 LAYERS = ("modes", "services", "devices", "hal")
 
-# Each firmware is an Arduino sketch in firmware/<name>/, built from its units.
+# Each firmware lives in firmware/<name>/ and is built from its units. All but the
+# camera board's are Arduino sketches.
 # The core and libraries are pinned here and installed once, globally, by
 # `dev.py setup`, so every build on this computer shares one copy of each
 # (docs/tools.md). size_limits: whether T8 applies.
@@ -56,6 +59,9 @@ TARGETS: dict[str, dict[str, Any]] = {
     "uno": {"fqbn": "arduino:avr:uno", "platform": ("arduino:avr", "1.8.8"),
             "libraries": [("Servo", "1.3.0")], "cppcheck_platform": "avr8", "size_limits": True},
     "dongle": {"fqbn": "arduino:renesas_uno:unor4wifi", "platform": ("arduino:renesas_uno", "1.6.0"),
+               "libraries": [], "cppcheck_platform": "unix32", "size_limits": False},
+    # Built with ESP-IDF, which pins its own components in firmware/camera/main/idf_component.yml.
+    "camera": {"esp_idf": "5.5.7", "platform": None,
                "libraries": [], "cppcheck_platform": "unix32", "size_limits": False},
 }
 
@@ -260,7 +266,7 @@ def missing(cli: str, targets: list[str]) -> tuple[list[tuple[str, str]], list[t
     cores, libs = [], []
     for target in targets:
         core = TARGETS[target]["platform"]
-        if platforms.get(core[0]) != core[1] and core not in cores:
+        if core and platforms.get(core[0]) != core[1] and core not in cores:
             cores.append(core)
         for lib in TARGETS[target]["libraries"]:
             if libraries.get(lib[0]) != lib[1] and lib not in libs:
@@ -292,7 +298,7 @@ def setup(args: argparse.Namespace) -> int:
 
 def write_build_info(target: str, commit: str) -> None:
     generated = sketch_dir(target) / "src" / "generated"
-    generated.mkdir(exist_ok=True)
+    generated.mkdir(parents=True, exist_ok=True)
     content = (
         "// Written by scripts/dev.py before each build. Not in git.\n"
         "#ifndef OC_BUILD_INFO_H\n#define OC_BUILD_INFO_H\n"
@@ -317,7 +323,52 @@ def our_warnings(target: str, output: str) -> list[str]:
     return lines
 
 
+def merge_images(folder: Path, name: str) -> Path:
+    """One image to flash at address 0, from the parts and addresses in ESP-IDF's
+    flasher_args.json. The gaps are 0xFF, like erased flash."""
+    parts = json.loads((folder / "flasher_args.json").read_text(encoding="utf-8"))["flash_files"]
+    image = bytearray()
+    for offset, part in sorted((int(o, 16), p) for o, p in parts.items()):
+        if len(image) > offset:
+            raise ValueError(f"{part} overlaps the part before it")
+        image += b"\xff" * (offset - len(image)) + (folder / part).read_bytes()
+    merged = folder / name
+    merged.write_bytes(image)
+    return merged
+
+
+def build_esp_idf(args: argparse.Namespace) -> int:
+    """The camera board's build. Needs ESP-IDF's environment (its export script)."""
+    target = args.target
+    wanted = TARGETS[target]["esp_idf"]
+    commit = git_commit()
+    result: dict[str, Any] = {"ok": False, "target": target, "version": version(target), "commit": commit,
+                              "problems": []}
+    idf = Path(os.environ.get("IDF_PATH", "")) / "tools" / "idf.py"
+    found = os.environ.get("ESP_IDF_VERSION", "")
+    if not os.environ.get("IDF_PATH") or not idf.exists() or not found or not wanted.startswith(found):
+        result["problems"].append(f"ESP-IDF {wanted} isn't active. CI builds this image for you; "
+                                  "see firmware/camera/README.md")
+        return emit(result, args.json, result["problems"][-1])
+    write_build_info(target, commit)
+    out = BUILD / target
+    # sdkconfig is generated from sdkconfig.defaults, so it stays with the build.
+    proc = run([sys.executable, str(idf), "-C", str(sketch_dir(target)), "-B", str(out),
+                f"-DSDKCONFIG={out / 'sdkconfig'}", "build"], capture=args.json, quiet=args.json)
+    if proc.returncode != 0:
+        result["problems"].append("ESP-IDF build failed")
+        result["compiler_output"] = ((proc.stdout or "") + (proc.stderr or ""))[-4000:]
+        return emit(result, args.json, result["problems"][-1])
+    image = merge_images(out, f"{target}-flash-at-0.bin")
+    app_size = (out / f"open-conqueror-{target}.bin").stat().st_size
+    result.update({"ok": True, "app_bytes": app_size, "image": image.relative_to(ROOT).as_posix()})
+    return emit(result, args.json, f"Firmware {target} {version(target)} ({commit})\n"
+                                   f"App: {app_size} bytes\nImage: {result['image']}")
+
+
 def build(args: argparse.Namespace) -> int:
+    if "esp_idf" in TARGETS[args.target]:
+        return build_esp_idf(args)
     cli = require("arduino-cli")
     target = args.target
     units = find_units(target)
@@ -462,8 +513,10 @@ def find_port(cli: str) -> str | None:
 
 
 def upload(args: argparse.Namespace) -> int:
-    cli = require("arduino-cli")
     target = args.target
+    if "esp_idf" in TARGETS[target]:
+        sys.exit("The camera board is flashed with esptool: see firmware/camera/README.md.")
+    cli = require("arduino-cli")
     port = args.port or find_port(cli)
     if port is None:
         sys.exit("Couldn't pick a port: give one with --port. `arduino-cli board list` shows them.")
