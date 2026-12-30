@@ -17,3 +17,6 @@ CONFIG_ESP_CONSOLE_SECONDARY_NONE=y
 
 # A hang restarts the board instead of leaving it stuck; {I} reports the reason.
 CONFIG_ESP_TASK_WDT_PANIC=y
+
+# A new version that doesn't prove itself is undone at the next start (services/updater).
+CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y

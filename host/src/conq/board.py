@@ -22,6 +22,7 @@ RESET_REASONS = {0: "unknown", 1: "power on", 2: "reset pin", 3: "software", 4: 
                  12: "JTAG", 13: "eFuse error", 14: "power glitch", 15: "CPU lockup"}
 STARTING = -1  # the camera is still starting
 START_TIMEOUT_S = 30.0  # without a sensor, the board takes about 20 s to give up
+NETWORK_STATES = {0: "off", 1: "joining", 2: "joined"}
 SENSORS = {0x26: "OV2640", 0x3660: "OV3660", 0x5640: "OV5640"}
 
 
@@ -82,10 +83,10 @@ class CameraBoard:
             data += self._port.read(count - len(data))
         return data
 
-    def ask(self, letter: str, timeout: float = 3.0) -> list[str]:
+    def ask(self, letter: str, timeout: float = 3.0, fields: tuple[str, ...] = ()) -> list[str]:
         """Sends one request and returns its answer's fields, with control characters escaped. Skips other bytes."""
         self._port.reset_input_buffer()
-        self._port.write(f"{{{letter}}}".encode())
+        self._port.write(("{" + ",".join((letter, *fields)) + "}").encode())
         deadline = time.monotonic() + timeout
         body: bytes | None = None
         while time.monotonic() < deadline:
@@ -93,10 +94,12 @@ class CameraBoard:
             if byte == b"{":
                 body = b""
             elif byte == b"}" and body is not None:
-                fields = printable(body.decode("ascii", "replace")).split(",")
-                if fields[0] == letter:
-                    return fields[1:]
-                if fields[0] == "E":
+                answer = printable(body.decode("ascii", "replace")).split(",")
+                if answer[0] == letter:
+                    return answer[1:]
+                if answer == ["E", "2"]:
+                    raise BoardError("The camera board refused the setting, or couldn't store it.")
+                if answer[0] == "E":
                     raise BoardError(f"The camera board doesn't know the request {letter}.")
                 body = None
             elif body is not None and byte:
@@ -130,6 +133,31 @@ class CameraBoard:
             time.sleep(0.3)
             info = self.info()
         return info
+
+    def set_keys(self, link_key: bytes, update_key: bytes) -> None:
+        """Pairs the board: the key shared with this computer, and the one that checks updates."""
+        self._set("K", link_key.hex(), update_key.hex())
+
+    def set_wifi(self, name: str, password: str) -> None:
+        """The network to join. An empty name turns Wi-Fi off."""
+        encoded = name.encode()
+        if len(encoded) > 32:
+            raise ValueError("a Wi-Fi network's name has at most 32 bytes")
+        if encoded and not 8 <= len(password.encode()) <= 63:
+            raise ValueError("a Wi-Fi password has 8 to 63 characters; networks without one aren't supported")
+        self._set("W", encoded.hex(), password.encode().hex())
+
+    def _set(self, letter: str, *fields: str) -> None:
+        if self.ask(letter, 10.0, fields) != ["0"]:
+            raise BoardError("The camera board didn't take the setting.")
+
+    def network(self) -> dict[str, Any]:
+        try:
+            state, address, signal, reason = self.ask("N")
+            return {"state": NETWORK_STATES[int(state)], "address": address, "signal_dbm": int(signal),
+                    "reason": int(reason)}
+        except (KeyError, ValueError) as error:
+            raise BoardError("The camera board's network message is damaged.") from error
 
     def photo(self) -> bytes:
         """One JPEG, checked against its checksum."""

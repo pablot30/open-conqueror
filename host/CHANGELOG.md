@@ -4,6 +4,7 @@ One changelog for the whole host package. The newest change is on top, with the 
 
 ## 0.1.0.dev0, in development
 
+- **2026-12-31:** `conq board` makes the key for updates, pairs the camera board over USB, and signs and installs updates over Wi-Fi (D3, S11, S12). *Desk test:* not yet, only rehearsed in an emulator ([#174](https://github.com/pablot30/open-conqueror/issues/174)).
 - **2026-12-30:** `conq photo` saves a photo from the camera board, over its own USB port and with our firmware on it. `--minutes` keeps taking photos and reports restarts. *Desk test:* not yet ([#156](https://github.com/pablot30/open-conqueror/pull/156)).
 - **2026-12-30:** says when the robot, or a recording in the replay page, speaks a newer or older protocol. Every recording holds the robot's version, and fields that a later protocol adds are ignored, so recordings stay readable (D4). *Robot test:* not needed; tested against a fake robot, and on the published recordings ([#164](https://github.com/pablot30/open-conqueror/issues/164)).
 - **2026-12-29:** `conq line` and `conq calibration`, for line tracking (F6, T5). Protocol 10. *Robot test:* passed on 2026-12-29, over Wi-Fi ([#135](https://github.com/pablot30/open-conqueror/pull/135)).

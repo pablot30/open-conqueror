@@ -1,0 +1,6 @@
+menu "open-conqueror"
+    config OC_EMULATOR
+        bool "Build for Espressif's emulator, with its simulated network port instead of Wi-Fi"
+        default n
+        select ETH_USE_OPENETH
+endmenu
