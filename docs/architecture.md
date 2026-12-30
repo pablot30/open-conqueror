@@ -48,7 +48,7 @@ flowchart LR
 |---|---|---|
 | Guard | A small fault memory: the last few faults with time and conditions, and counters such as resets and link timeouts. The UNO has 1 KB of EEPROM, so nothing more | Counters in telemetry from increment 2. Kept across power-off when we build fault memory (D11) |
 | Gateway | Everything the guard reports, buffered in flash while no one is listening, and uploaded when a brain connects again | Stage 3, when we own the gateway. The stock bridge can't buffer |
-| Brain | The full record from every robot, as JSON Lines ([0007](decisions/0007-testing-releases-and-traceability.md)) | From now, over USB, and over Wi-Fi in increment 4 |
+| Brain | The full record from every robot, as JSON Lines ([0007](decisions/0007-testing-releases-and-traceability.md)) | From now, over USB or the robot's own Wi-Fi |
 
 Each message carries the robot's ID, its boot count and the time since boot. A brain lines these up with its own clock when it reconnects, so logs from several robots can be merged.
 
@@ -75,7 +75,7 @@ Four layers. Everything except the bottom one builds and is unit-tested on the h
 
 ## A3. The computer side and the protocol
 
-- **`host/` becomes a small Python package** with pinned dependencies and four parts: transports (USB serial now, Wi-Fi later, and a simulator), the protocol, a robot client, and the command line tool. People use the prompt; agents and tests use the same commands with JSON output (decision 0007).
+- **`host/` becomes a small Python package** with pinned dependencies and four parts: transports (USB serial and the robot's own Wi-Fi now, a simulator later), the protocol, a robot client, and the command line tool. People use the prompt; agents and tests use the same commands with JSON output (decision 0007).
 - **Plug-and-play setup is one of its commands:** back up the stock firmware, flash ours, set up Wi-Fi and run a self-test, guiding the person only through the steps that need a hand.
 - **A simulator comes cheaply,** because the firmware's logic already builds on a computer. Several simulated tanks would let us try "find each other" or "avoid each other" before owning a second robot. The trigger is the first mission work.
 - **A hub process** that owns the link and lets several tools share it comes when we need it: in increment 4, or with a second robot.
