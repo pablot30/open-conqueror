@@ -78,8 +78,9 @@ For the reviewer of a pull request. Flag a change that breaks any of these:
 ### Tests and traceability
 
 - Tests check behaviour, would fail if the code were wrong, and name the requirement IDs they cover.
-- A unit whose code changes gets a new version in its `library.properties`, and an entry in its `CHANGELOG.md` that says what changed, why, and which robot test backs it. `conq`, the camera board and the dongle have one changelog each (decision 0012).
+- A unit whose code changes gets a new version in its `library.properties`, and an entry in its `CHANGELOG.md` that says what changed, why, and which robot test backs it. `conq`, the camera board and the dongle have one changelog each (decision 0012). A change to comments alone needs neither (decision 0019).
 - A change to the messages between the robot and the computer gets a new protocol version, and older recordings stay readable (`firmware/README.md`, "Changing a message"). `dev.py protocol` checks the first part.
+- In the units `dev.py apidocs` lists, interface comments follow `docs/coding.md` and match the code. A missing `@pre` is a finding, since no tool can catch it.
 
 ### Security and privacy
 
