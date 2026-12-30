@@ -18,7 +18,7 @@ The task that starts you may name an issue. If it doesn't, you started because a
 ## Build
 - **Branch.** If the issue names a branch or a pull request, work on that one. Otherwise:
   - create `<type>/<issue>-<short-description>` from `main`;
-  - open a **draft** pull request that says `Closes #<issue>`.
+  - open a **draft** pull request that says `Closes #<issue>`, with the label `needs-robot` if it needs a robot check.
 - **Scope.** Build what the issue asks, and nothing beyond it.
   - If the design turns out to be wrong or incomplete, don't guess. Stop at that point, say what you found in a pull request comment and on the issue, and label the issue `decision`.
   - Anything else you notice goes into a new issue, not into this change.

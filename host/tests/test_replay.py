@@ -11,7 +11,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from conq import cli, replay
+from conq import cli, protocol, replay
 
 ROOT = Path(__file__).resolve().parents[2]
 INCREMENT_2 = ROOT / "docs" / "test-reports" / "2026-11-20-increment-2"
@@ -96,6 +96,14 @@ class DecodeTests(ReplayCase):
     def test_messages_it_does_not_know_are_counted(self) -> None:
         item = self.decode((1.0, "rx", "Q,1"), (1.1, "rx", "Q,2"), (1.2, "rx", "T,broken"))
         self.assertEqual(item["unknown"], {"from the robot: Q": 2, "from the robot: T": 1})
+
+
+    def test_a_recording_from_a_newer_protocol_says_so(self) -> None:  # D4
+        for number, newer in ((protocol.PROTOCOL_VERSION, False), (protocol.PROTOCOL_VERSION + 1, True)):
+            item = self.decode((1.0, "rx", f"V,0.1.0,abc1234,{number}"))
+            self.assertEqual(item["newer_protocol"], newer)
+        for old in ("V,0.1.0,abc1234", "V,0.1.0,abc1234,x", "T,1,0,0,0,7400,0"):
+            self.assertFalse(self.decode((1.0, "rx", old))["newer_protocol"])
 
 
 class UntrustedTests(ReplayCase):

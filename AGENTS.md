@@ -58,7 +58,7 @@ These roles share the work, as decisions 0015, 0016 and 0017 set out (`docs/deci
 - Delete work branches once they're merged, locally and on GitHub, so only live work is left.
 - Commits use a GitHub noreply address.
 - The other vendor's model reviews every pull request: Codex when Claude wrote it, and the other way round. Answer every review comment with a commit or a reason, and stop after two rounds to ask the maintainer. See `docs/decisions/0013-review-by-the-other-vendor.md`.
-- A pull request carries one whole feature, from its logic to its robot test, whatever its size. If it changes what the robot does, it stays a draft until its robot check passes and is recorded on it, and the maintainer merges it (decisions 0012, 0015 and 0017).
+- A pull request carries one whole feature, from its logic to its robot test, whatever its size. If it changes what the robot does, it has the label `needs-robot` and stays a draft until its robot check passes and is recorded on it, and the maintainer merges it (decisions 0012, 0015 and 0017).
 
 ## Code Review Rules
 
@@ -78,6 +78,7 @@ For the reviewer of a pull request. Flag a change that breaks any of these:
 
 - Tests check behaviour, would fail if the code were wrong, and name the requirement IDs they cover.
 - A unit whose code changes gets a new version in its `library.properties`, and an entry in its `CHANGELOG.md` that says what changed, why, and which robot test backs it. `conq`, the camera board and the dongle have one changelog each (decision 0012).
+- A change to the messages between the robot and the computer gets a new protocol version, and older recordings stay readable (`firmware/README.md`, "Changing a message"). `dev.py protocol` checks the first part.
 
 ### Security and privacy
 
