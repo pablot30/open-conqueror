@@ -10,6 +10,7 @@ Usage:
     python scripts/dev.py trace [--increment N] [--json]  each requirement's tests and latest robot result
     python scripts/dev.py docs [--json]                 check the docs' links, IDs and indexes
     python scripts/dev.py status [--json]               open pull requests, decisions, ready issues, last robot test
+    python scripts/dev.py flow [--days N] [--json]      how long changes take, and what waits for the robot
 
 Targets: uno, the robot's UNO (Upload-Cam switch on Upload), and dongle, the
 UNO R4 WiFi that links the computer to the robot over Wi-Fi.
@@ -22,6 +23,7 @@ from __future__ import annotations
 import argparse
 import io
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -29,7 +31,9 @@ import xml.etree.ElementTree as ElementTree
 from pathlib import Path
 from typing import Any
 
+import changelogs
 import docscheck
+import flow as project_flow
 import status as project_status
 import traceability
 
@@ -169,16 +173,39 @@ def unbumped_units(units: list[dict[str, Any]], base: str) -> list[str]:
     return problems
 
 
+def changed_files(base: str) -> list[str]:
+    """Files that differ from where this branch left base, new ones included."""
+    git = require("git")
+    ref = subprocess.run([git, "merge-base", base, "HEAD"], cwd=ROOT, text=True,
+                         capture_output=True, check=False).stdout.strip()
+    if not ref:
+        return []  # unbumped_units() reports it
+    names: list[str] = []
+    for cmd in (["diff", "--name-only", ref], ["ls-files", "--others", "--exclude-standard"]):
+        names += subprocess.run([git, *cmd], cwd=ROOT, text=True, capture_output=True,
+                                check=False).stdout.splitlines()
+    return names
+
+
 def units_cmd(args: argparse.Namespace) -> int:
     units = find_units()
     problems = check_names(units)
     if args.base:
         problems += unbumped_units(units, args.base)
+    warnings = (changelogs.unit_problems(ROOT, units)
+                + changelogs.component_problems(ROOT, changed_files(args.base) if args.base else []))
+    if changelogs.REQUIRED:
+        problems, warnings = problems + warnings, []
+    if os.environ.get("GITHUB_ACTIONS") == "true":
+        for warning in warnings:  # GitHub shows these on the pull request
+            print("::warning title=Changelog::" + warning.replace("%", "%25"), file=sys.stderr)
     text = "\n".join(f"{u['firmware']:<7} {u['layer']:<9} {u['name']:<12} {u['version']:<8} {u['path']}"
                      for u in units)
     if problems:
         text += "\n" + "\n".join(problems)
-    return emit({"ok": not problems, "units": units, "problems": problems}, args.json, text)
+    if warnings:
+        text += "\n" + "\n".join(f"warning: {w}" for w in warnings)
+    return emit({"ok": not problems, "units": units, "problems": problems, "warnings": warnings}, args.json, text)
 
 
 # --- Arduino cores and libraries --------------------------------------------
@@ -433,11 +460,21 @@ def docs(args: argparse.Namespace) -> int:
     return emit(result, args.json, docscheck.as_text(result))
 
 
-def status(args: argparse.Namespace) -> int:
-    # Titles from GitHub may hold characters that Windows' code page lacks, such
-    # as emoji: show those as \U0001f916 rather than lose the whole report.
+def allow_any_title() -> None:
+    """Titles from GitHub may hold characters that Windows' code page lacks, such
+    as emoji: show those as \\U0001f916 rather than lose the whole report."""
     if isinstance(sys.stdout, io.TextIOWrapper):
         sys.stdout.reconfigure(errors="backslashreplace")
+
+
+def flow(args: argparse.Namespace) -> int:
+    allow_any_title()
+    result = project_flow.collect(args.days)
+    return emit(result, args.json, project_flow.as_text(result))
+
+
+def status(args: argparse.Namespace) -> int:
+    allow_any_title()
     result = project_status.collect(ROOT)
     return emit(result, args.json, project_status.as_text(result))
 
@@ -458,8 +495,9 @@ def main() -> int:
     p.add_argument("--json", action="store_true", help="print a JSON report")
     p.set_defaults(func=test)
     sub.add_parser("lint", help="run cppcheck").set_defaults(func=lint)
-    p = sub.add_parser("units", help="list the firmware units")
-    p.add_argument("--base", help="also check that every unit changed since this git ref has a new version")
+    p = sub.add_parser("units", help="list the firmware units, and check their changelogs")
+    p.add_argument("--base", help="also check that every unit changed since this git ref has a new version, and that "
+                                     "conq's and the other firmwares' changelogs changed with their code")
     p.add_argument("--json", action="store_true", help="print a JSON report")
     p.set_defaults(func=units_cmd)
     p = sub.add_parser("upload", help="flash a firmware")
@@ -476,6 +514,10 @@ def main() -> int:
     p = sub.add_parser("status", help="the project at a glance, for the session brief (reads GitHub, changes nothing)")
     p.add_argument("--json", action="store_true", help="print a JSON report")
     p.set_defaults(func=status)
+    p = sub.add_parser("flow", help="how long changes take, and what waits for the robot (reads GitHub, changes nothing)")
+    p.add_argument("--days", type=int, default=7, help="count merges and robot checks of the last N days (default: 7)")
+    p.add_argument("--json", action="store_true", help="print a JSON report")
+    p.set_defaults(func=flow)
     args = parser.parse_args()
     return args.func(args)
 

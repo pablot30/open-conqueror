@@ -66,7 +66,7 @@ Keep it under 15 lines. A new commit on the pull request means a new brief.
 
 ## Limits
 - Never merge, force-push, rebase someone else's work, or push to `main`.
-- Never mark a draft pull request ready. A draft stays a draft until its robot check passes (decision 0015).
+- Never mark a draft pull request ready. Robot work stays a draft until its robot check passes, and an interactive session handles tools and documents (decision 0017).
 - Touch only the pull requests and comments you're answering, and open issues only for comments on merged pull requests.
 - If a fix would change robot behaviour, make it, and say in the reply that the robot check must be run again.
 - Keep each reply short and specific.

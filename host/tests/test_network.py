@@ -38,21 +38,23 @@ class FakeCameraBoard:
     def _serve(self) -> None:
         last = 0.0
         while self._running:
-            if self.client is None:
+            client = self.client  # the test can drop it at any moment, from its own thread
+            if client is None:
                 try:
-                    self.client, _ = self.server.accept()
+                    client, _ = self.server.accept()
                 except OSError:
                     continue
-                self.client.settimeout(0.02)
+                client.settimeout(0.02)
+                self.client = client
                 self.connections += 1
             try:
-                data = self.client.recv(256)
+                data = client.recv(256)
                 if data == b"":
                     self.drop()
                     continue
                 self.received += data
                 if b"{V}" in data and not self.silent:
-                    self.client.sendall(b"{V,0.1.0,abc1234,8}")
+                    client.sendall(b"{V,0.1.0,abc1234,8}")
             except socket.timeout:
                 pass
             except OSError:
@@ -62,16 +64,19 @@ class FakeCameraBoard:
                 last = time.monotonic()
                 out = (b"{Heartbeat}" if self.heartbeat_s else b"") + (TELEMETRY if self.telemetry else b"") + self.extra
                 if out:
-                    self.client.sendall(out)
+                    try:
+                        client.sendall(out)
+                    except OSError:
+                        self.drop()
 
     def send(self, data: bytes) -> None:
         assert self.client is not None
         self.client.sendall(data)
 
     def drop(self) -> None:
-        if self.client is not None:
-            self.client.close()
-            self.client = None
+        client, self.client = self.client, None
+        if client is not None:
+            client.close()
 
     def stop(self) -> None:
         self._running = False

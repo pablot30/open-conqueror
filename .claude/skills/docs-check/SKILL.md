@@ -1,6 +1,6 @@
 ---
 name: docs-check
-description: Run the open-conqueror docs check - drift between docs, code and CI on main. Use when asked to "run the docs check", before an increment's test report or a release candidate. The steward runs it weekly.
+description: Run the open-conqueror docs check - drift between docs, code and CI on main. Use when asked to "run the docs check", after a big wave of merges, before an increment's test report or a release candidate. The steward runs it weekly.
 ---
 
 Follow the "Docs check" section of `AGENTS.md` step by step. It is the single source, so Codex and the steward use the same steps.
