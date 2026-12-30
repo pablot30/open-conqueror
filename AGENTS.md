@@ -27,7 +27,7 @@ Stage 2, in increment 3. Increment 1, the walking skeleton, passed its robot tes
 These roles share the work, as decisions 0015, 0016 and 0017 set out (`docs/decisions/0015-roles-and-rhythm.md`, `docs/decisions/0016-a-lighter-rhythm.md`, `docs/decisions/0017-who-merges-what.md`). The scheduled agents' instructions are in `docs/agents/`. The orchestrator's routines are Claude Code skills in `.claude/skills/`: `session-start`, `make-ready`, `robot-session` and `docs-check`. A `SessionStart` hook in `.claude/settings.json` runs `python scripts/dev.py status`, so each session starts with the facts. Agents without skills read the same files as plain instructions.
 - the **maintainer**, who decides;
 - the **orchestrator**, the interactive session. Work starts here, usually in the maintainer's Claude project, which runs several sessions at once;
-- the **steward**, on Sundays;
+- the **steward**, on Sundays, which also keeps the playbook and the journey log up to date;
 - the **researcher**, when a "Research request:" issue is open;
 - **builders**, which took `ready` issues by themselves, paused since 2026-12-30;
 - a **review responder**, which answers Codex's review comments.
@@ -100,7 +100,7 @@ For the reviewer of a pull request. Flag a change that breaks any of these:
 
 ## Docs check
 
-The docs drift, and review only sees the docs a pull request touches. The docs check looks at all of them on `main`. The steward runs it every Sunday (decision 0015), and it runs by hand before each increment's test report and each release candidate. When asked to "run the docs check":
+The docs drift, and review only sees the docs a pull request touches. The docs check looks at all of them on `main`. The steward runs it every Sunday (decision 0015). The orchestrator also runs it after a big wave of merges, such as when everything that waited for a robot test has landed (decision 0017), and before each increment's test report and each release candidate. When asked to "run the docs check":
 
 1. **Update `main`.** If no commit has reached `main` in the last eight days, stop and report "nothing changed".
 2. **Run `python scripts/dev.py docs`** and fix what it reports: broken links and anchors, unknown requirement IDs, records missing from their folder's index, decision numbers, unit folders without their files.
