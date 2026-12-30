@@ -251,11 +251,20 @@ class Decoder:
             return False
         _, mode, phase, distance_mm, filtered_mm = m
         name = modes.MODE_PHASES.get(mode, {}).get(phase, f"phase {phase}")
-        tone = NEUTRAL if phase == 1 else GOOD if phase == 2 and mode != modes.MODE_CHECK else ACTIVE
+        tone = NEUTRAL if phase == 1 else GOOD if phase == 2 and mode in modes.BY_DISTANCE else ACTIVE
         self.lane("Mode", t, f"{modes.mode_name(mode)}: {name}", tone)
         # Only the sensor message says whether pings are valid, once a second while a mode runs.
         self.value("distance_cm", t, distance_mm / 10 if self._distance_valid and distance_mm > 0 else None)
         self.value("filtered_cm", t, filtered_mm / 10 if filtered_mm > 0 else None)
+        if mode == modes.MODE_SCAN and phase > 1:
+            angle = modes.numbers(values[5:], 1)
+            if angle is None:
+                return False
+            # Always both, so that the map can pair them by their place in the list.
+            for key, value in (("scan_angle_deg", angle[0]), ("scan_distance_cm", distance_mm / 10 or None)):
+                times, readings = self.series.setdefault(key, ([], []))
+                times.append(t)
+                readings.append(value)
         return True
 
     def _mode_result(self, t: float, values: list[str]) -> bool:
@@ -340,7 +349,7 @@ class Decoder:
         if m is None or len(values) != 3:
             return False
         _, mode, speed = m
-        return self._command(t, modes.mode_name(mode) + ("" if mode == modes.MODE_CHECK else f" at {speed}%"))
+        return self._command(t, modes.mode_name(mode) + (f" at {speed}%" if mode in modes.BY_DISTANCE else ""))
 
     def _stop(self, t: float, values: list[str]) -> bool:
         self.event(t, "command", "Stop sent")
@@ -378,6 +387,9 @@ CHARTS: list[dict[str, Any]] = [
     {"title": "Battery", "unit": "V", "signals": [("battery_v", "")], "span": 0.5},
     {"title": "Longest 10 ms frame", "unit": "ms", "signals": [("longest_frame_ms", "")], "zero": True, "span": 6,
      "limit": 5, "limit_name": "limit (T2)"},
+    # Not a chart: the page draws a map from it.
+    {"title": "Scan", "unit": "", "signals": [("scan_angle_deg", "angle"), ("scan_distance_cm", "distance")],
+     "span": 1, "map": True},
 ]
 
 

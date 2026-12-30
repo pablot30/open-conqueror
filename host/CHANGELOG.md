@@ -4,6 +4,7 @@ One changelog for the whole host package. The newest change is on top, with the 
 
 ## 0.1.0.dev0, in development
 
+- **2026-12-31:** the replay and live pages draw a scan as a map that grows while the robot turns (D7, F21). Its firmware isn't in `main` yet. *Robot test:* not needed; tested with that firmware on the simulated robot ([#192](https://github.com/pablot30/open-conqueror/issues/192)).
 - **2026-12-31:** the replay and live pages show obstacle avoidance, follow, the self-check and the no-floor stop, so the first robot test of each can be watched (D7). Their firmware isn't in `main` yet. *Robot test:* not needed; tested with that firmware on the simulated robot ([#181](https://github.com/pablot30/open-conqueror/issues/181)).
 - **2026-12-31:** `conq replay A B` shows two runs on the same charts, lined up at a step they share, because comparing them took two windows (D9). *Robot test:* not needed; tested on the published recordings ([#177](https://github.com/pablot30/open-conqueror/issues/177)).
 - **2026-12-31:** `conq live` shows the telemetry live in the browser, from the robot or from a recording that another `conq` is writing, because until now it could only be seen after a run (D7, D9). It records every session and sends no command except the stop at the end. *Robot test:* not run yet; tested against a fake robot and with the published recordings ([#175](https://github.com/pablot30/open-conqueror/issues/175)).

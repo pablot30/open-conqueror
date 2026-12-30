@@ -134,6 +134,15 @@ class NewModeTests(ReplayCase):
             self.assertEqual(event[1], kind)
             self.assertIn(text, event[2])
 
+    def test_a_scan_pairs_each_angle_with_its_distance(self) -> None:  # F21
+        item = self.decode((1.0, "rx", "A,1,5,1,900,900,0"), (2.0, "rx", "A,2,5,2,900,900,3"),
+                           (2.1, "rx", "A,3,5,2,0,900,6"), (2.1, "rx", "A,4,5,2,4000,900,9"), (2.2, "rx", "Z,1,5,9"),
+                           (9.0, "rx", "A,5,5,2,300,300,1"), (9.1, "rx", "A,6,5,2,300,300"))
+        self.assertEqual(signal(item, "scan_angle_deg"), [3, 6, 9, 1])  # not while it waits, and no gaps added
+        self.assertEqual(signal(item, "scan_distance_cm"), [90, None, 400, 30])  # 0 means no echo
+        self.assertEqual(item["events"], [[2.2, "result", "Scan ended: scanned"]])
+        self.assertEqual(sum(item["unknown"].values()), 1)  # a scan without its angle
+
     def test_the_no_floor_fault_has_its_name(self) -> None:  # S8
         self.assertEqual(self.decode((1.0, "rx", "T,1,2,0,0,7400,8"))["events"], [[1.0, "fault", "Fault: no floor"]])
 
