@@ -1,4 +1,5 @@
-// The messages between the computer and the camera board over USB.
+// The messages between the computer and the camera board: text in braces, over
+// USB and over the network.
 #ifndef OC_USBLINK_H
 #define OC_USBLINK_H
 
@@ -7,21 +8,49 @@
 
 namespace oc {
 
-enum class Request : uint8_t { kNone, kVersion, kInfo, kPhoto, kUnknown };
-
-// Finds {...} requests in the incoming bytes and ignores everything else.
-class RequestReader {
+// Finds {...} messages in the incoming bytes and ignores everything else.
+class MessageReader {
  public:
-  // Returns kNone until a request is complete.
-  Request push(uint8_t byte);
+  // True when a message is complete. Then body() is the text between the braces,
+  // or empty if it was too long.
+  bool push(uint8_t byte);
+  const char* body() const { return body_; }
+  // Forgets the last message, which may hold a password.
+  void clear();
 
  private:
-  static const size_t kMaxBody = 8U;
-  char body_[kMaxBody] = {};
+  static const size_t kMaxBody = 220U;
+  char body_[kMaxBody + 1U] = {};
   size_t length_ = 0U;
   bool inside_ = false;
   bool tooLong_ = false;
 };
+
+enum class Request : uint8_t { kVersion, kInfo, kPhoto, kNetwork, kUpdates, kInstall, kWifi, kKeys, kUnknown };
+
+// What a message asks for. Only looks at its first field.
+Request requestIn(const char* body);
+
+struct WifiSettings {
+  char ssid[33];      // empty: stay off Wi-Fi
+  char password[65];
+};
+const size_t kLinkKeySize = 32U;
+const size_t kPublicKeySize = 65U;  // an uncompressed P-256 point
+struct Keys {
+  uint8_t link[kLinkKeySize];       // shared with the paired computer
+  uint8_t updates[kPublicKeySize];  // checks the signature of updates
+};
+
+// W,ssid,password and K,link,updates, each field in hexadecimal. False if
+// anything is wrong; then the output isn't to be used.
+bool parseWifi(const char* body, WifiSettings* out);
+bool parseKeys(const char* body, Keys* out);
+
+// Hexadecimal. fromHex() needs exactly `size` bytes; toHex() writes 2 * size
+// characters and a zero.
+bool fromHex(const char* text, size_t textLength, uint8_t* out, size_t size);
+void toHex(const uint8_t* data, size_t size, char* out);
 
 struct BoardInfo {
   uint32_t uptimeMs;

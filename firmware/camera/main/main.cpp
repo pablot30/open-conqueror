@@ -1,6 +1,6 @@
-// The camera board's firmware (issue #153). First step: over USB, on the desk,
-// it says who it is and sends photos. It doesn't touch the pins that go to the
-// robot's UNO.
+// The camera board's firmware. Over USB it says who it is, sends photos and takes
+// the Wi-Fi password and keys. Over the network, a paired computer can ask who it
+// is and send it signed updates. It doesn't touch the pins that go to the robot's UNO.
 #include <stdio.h>
 #include <string.h>
 
@@ -15,11 +15,16 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "imager.h"
+#include "network.h"
+#include "server.h"
+#include "settings.h"
+#include "slots.h"
+#include "updater.h"
 #include "usblink.h"
 
 namespace {
 
-const int kProtocolVersion = 1;
+const int kProtocolVersion = 2;
 const gpio_num_t kLedPin = GPIO_NUM_46;
 const uint32_t kBlinkMs = 500U;       // the firmware is running
 const uint32_t kFastBlinkMs = 100U;   // and the camera hasn't started
@@ -42,13 +47,11 @@ void sendText(const char* text) {
   sendBytes(reinterpret_cast<const uint8_t*>(text), strlen(text));
 }
 
-void sendVersion() {
-  char text[96];
-  snprintf(text, sizeof text, "{V,%s,%s,%d}\n", OC_FIRMWARE_VERSION, OC_GIT_COMMIT, kProtocolVersion);
-  sendText(text);
-}
+oc::Imager imager;
 
-void sendInfo(const oc::Imager& imager) {
+bool fits(int written, size_t size) { return written > 0 && static_cast<size_t>(written) < size; }
+
+bool formatBoardInfo(char* out, size_t size) {
   uint32_t flash = 0;
   if (esp_flash_get_size(nullptr, &flash) != ESP_OK) {
     flash = 0;
@@ -61,13 +64,42 @@ void sendInfo(const oc::Imager& imager) {
   info.sensorId = imager.sensorId();
   info.cameraError = imager.error();
   info.freeHeap = esp_get_minimum_free_heap_size();
-  char text[128];
-  if (oc::formatInfo(info, text, sizeof text)) {
-    sendText(text);
+  return oc::formatInfo(info, out, size);
+}
+
+// The requests that change nothing, over USB and over the network.
+bool answer(oc::Request request, char* out, size_t size) {
+  switch (request) {
+    case oc::Request::kVersion:
+      return fits(snprintf(out, size, "{V,%s,%s,%d}\n", OC_FIRMWARE_VERSION, OC_GIT_COMMIT, kProtocolVersion), size);
+    case oc::Request::kInfo:
+      return formatBoardInfo(out, size);
+    case oc::Request::kNetwork:
+      return oc::network::format(out, size);
+    case oc::Request::kUpdates: {
+      oc::Keys keys;
+      const bool paired = oc::settings::loadKeys(&keys);
+      return fits(snprintf(out, size, "{B,%d,%d,%lu,%d}\n", oc::slots::running(), oc::slots::onTrial() ? 1 : 0,
+                           static_cast<unsigned long>(oc::settings::installedNumber()), paired ? 1 : 0),
+                  size);
+    }
+    default:
+      return false;
   }
 }
 
-void sendPhoto(oc::Imager& imager) {
+// The settings, which are only taken over USB: whoever holds the cable is the owner.
+bool changeWifi(const char* body) {
+  oc::WifiSettings wifi;
+  return oc::parseWifi(body, &wifi) && oc::settings::saveWifi(wifi) && oc::network::join(wifi);
+}
+
+bool changeKeys(const char* body) {
+  oc::Keys keys;
+  return oc::parseKeys(body, &keys) && oc::settings::saveKeys(keys);
+}
+
+void sendPhoto() {
   const oc::Photo photo = imager.take();
   const uint32_t crc = photo.data != nullptr ? esp_rom_crc32_le(0, photo.data, photo.length) : 0U;
   char text[48];
@@ -80,8 +112,8 @@ void sendPhoto(oc::Imager& imager) {
   imager.release();
 }
 
-void startCamera(void* imager) {
-  static_cast<oc::Imager*>(imager)->begin();
+void startCamera(void*) {
+  imager.begin();
   vTaskDelete(nullptr);
 }
 
@@ -106,20 +138,42 @@ extern "C" void app_main() {
   gpio_reset_pin(kLedPin);
   gpio_set_direction(kLedPin, GPIO_MODE_OUTPUT);
 
-  static oc::Imager imager;
-  xTaskCreate(startCamera, "camera", 8192, &imager, 1, nullptr);
-  static oc::RequestReader requests;
+  xTaskCreate(startCamera, "camera", 8192, nullptr, 1, nullptr);
+
+  // If any of this fails, USB still works, and a version on trial goes back.
+  if (oc::settings::begin() && oc::network::begin()) {
+    oc::WifiSettings wifi;
+    if (oc::settings::loadWifi(&wifi)) {
+      oc::network::join(wifi);
+    }
+    memset(&wifi, 0, sizeof wifi);
+    oc::server::begin(answer);
+  }
+  oc::Trial trial(oc::slots::onTrial());
+  static oc::MessageReader messages;
 
   for (;;) {
     uint8_t byte = 0;
-    if (usb_serial_jtag_read_bytes(&byte, 1, pdMS_TO_TICKS(20)) == 1) {
-      switch (requests.push(byte)) {
-        case oc::Request::kVersion: sendVersion(); break;
-        case oc::Request::kInfo: sendInfo(imager); break;
-        case oc::Request::kPhoto: sendPhoto(imager); break;
-        case oc::Request::kUnknown: sendText("{E,1}\n"); break;
-        case oc::Request::kNone: break;
+    if (usb_serial_jtag_read_bytes(&byte, 1, pdMS_TO_TICKS(20)) == 1 && messages.push(byte)) {
+      const oc::Request request = oc::requestIn(messages.body());
+      char text[128];
+      if (answer(request, text, sizeof text)) {
+        sendText(text);
+      } else if (request == oc::Request::kPhoto) {
+        sendPhoto();
+      } else if (request == oc::Request::kWifi) {
+        sendText(changeWifi(messages.body()) ? "{W,0}\n" : "{E,2}\n");
+      } else if (request == oc::Request::kKeys) {
+        sendText(changeKeys(messages.body()) ? "{K,0}\n" : "{E,2}\n");
+      } else {
+        sendText("{E,1}\n");
       }
+      messages.clear();
+    }
+    switch (trial.update(static_cast<uint32_t>(esp_timer_get_time() / 1000), oc::server::reached())) {
+      case oc::Trial::Verdict::kKeep: oc::slots::keep(); break;
+      case oc::Trial::Verdict::kGoBack: oc::slots::goBack(); break;
+      case oc::Trial::Verdict::kWait: break;
     }
     blink(imager.error() == 0);
   }

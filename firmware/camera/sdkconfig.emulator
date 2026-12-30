@@ -1,0 +1,2 @@
+# For tests/emulator/camera_update.py. Added to sdkconfig.defaults, never for the real board.
+CONFIG_OC_EMULATOR=y

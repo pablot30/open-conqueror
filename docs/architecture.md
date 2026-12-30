@@ -106,6 +106,7 @@ firmware/
 host/                   Python package for the host computer: transports, protocol, client, the `conq` command
   tests/                its unit tests
   CHANGELOG.md          one changelog for all of conq
+tests/emulator/         rehearsals of the camera board's firmware in Espressif's emulator
 tests/robot/            robot tests, run by `conq` against a real robot or the simulator
 scripts/dev.py          build, test, lint, upload
 docs/                   vision, requirements, architecture, decisions, notebook, hardware

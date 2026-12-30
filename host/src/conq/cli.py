@@ -29,7 +29,7 @@ from typing import Any
 
 import serial
 
-from . import __version__, network, protocol, robottest
+from . import __version__, boardcli, network, protocol, robottest
 from .link import PortError, Robot, choose_port, is_dongle, usb_ports
 
 VERSION_WAIT_S = 0.5  # for the robot's version; without it, there's just no note
@@ -710,6 +710,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--minutes", type=float, default=0.0,
                    help="keep taking photos for this long, and report restarts (default 0: one photo)")
     p.set_defaults(func=cmd_photo)
+    boardcli.add_commands(sub, output)
     sub.add_parser("shell", parents=[common], help="interactive prompt, for people").set_defaults(func=cmd_shell)
     p = sub.add_parser("test", parents=[common], help="run robot tests from tests/robot/")
     p.add_argument("tests", nargs="*", help="test files; all of tests/robot/ if none")
