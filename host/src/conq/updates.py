@@ -152,6 +152,8 @@ def firmware_version(image: bytes) -> str:
     version, project = (image[at:at + 32].split(b"\0")[0].decode("ascii", "replace") for at in (48, 80))
     if project != PROJECT:
         raise UpdateError(f"This image is {project!r}, not the camera board's firmware.")
+    if not (version.isascii() and version.isprintable()):
+        raise UpdateError("The version in this image isn't plain text.")
     if len(image) > SLOT_BYTES:
         raise UpdateError(f"The image has {len(image)} bytes, and the board has room for {SLOT_BYTES}.")
     return version

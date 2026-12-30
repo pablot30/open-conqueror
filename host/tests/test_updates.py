@@ -179,7 +179,8 @@ class Packages(Folder):
 
     def test_only_our_firmware_can_be_signed(self) -> None:
         self.assertEqual(updates.firmware_version(app_image()), "0.2.0")
-        for image in (b"", b"\xff" * 1000, app_image(project=b"another"), app_image() + bytes(updates.SLOT_BYTES)):
+        for image in (b"", b"\xff" * 1000, app_image(project=b"another"),
+                      app_image(version=b"\x1b[2J0.2.0"), app_image(version=b"\xff"), app_image() + bytes(updates.SLOT_BYTES)):
             with self.assertRaises(updates.UpdateError):
                 updates.firmware_version(image)
 
