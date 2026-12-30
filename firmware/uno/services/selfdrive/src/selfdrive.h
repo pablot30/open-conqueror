@@ -34,6 +34,7 @@ const uint8_t kSelfDriveMeasureFrames = 60U;
 enum class ModeId : uint8_t {
   kAvoid = 2,
   kFollow = 3,
+  kCheck = 4,  // the self-check (F20), which drives by the gyro instead
 };
 
 // How a mode ended. The numbers go out in the mode's finished message.
@@ -46,6 +47,7 @@ enum class ModeResult : uint8_t {
   kStuck = 5,       // S7: a turn that doesn't turn, or driving without getting closer
   kBoxedIn = 6,     // obstacles all round
   kLost = 7,        // searched both ways, nothing to follow
+  kChecked = 8,     // the self-check finished; its report says how each part did
 };
 
 bool modeRequestValid(int16_t mode, int16_t speedPercent);
@@ -95,6 +97,11 @@ class SelfDrive {
   // The part of a frame that every mode starts with. False if there's nothing
   // left for the mode to do in this frame: step says what to return.
   bool begin(const ModeInput& input, ModeStep& step);
+  // Its two halves, for a mode with its own rules about the floor and the gyro.
+  // The first ends the run if it was cancelled or stopped (S1, S3, S5).
+  bool allowed(const ModeInput& input, ModeStep& step);
+  // The second keeps it alive, takes the distance and waits before kFirst.
+  bool advance(const ModeInput& input, ModeStep& step);
   void enter(uint8_t phase);
   ModeStep end(ModeResult result);
   ModeStep tracks(int8_t left, int8_t right) const;

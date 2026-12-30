@@ -26,6 +26,17 @@ LineReadings read() {
   return readings;
 }
 
+LineReadings readPulledUp() {
+  for (uint8_t pin : kPins) {
+    pinMode(pin, INPUT_PULLUP);
+  }
+  const LineReadings readings = read();
+  for (uint8_t pin : kPins) {
+    pinMode(pin, INPUT);
+  }
+  return readings;
+}
+
 bool load(LineCalibration& calibration) {
   uint8_t record[kLineRecordSize];
   for (uint8_t i = 0U; i < kLineRecordSize; ++i) {
