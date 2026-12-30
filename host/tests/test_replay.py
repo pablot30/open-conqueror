@@ -11,7 +11,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from conq import cli, protocol, replay
+from conq import cli, modes, protocol, replay
 
 ROOT = Path(__file__).resolve().parents[2]
 INCREMENT_2 = ROOT / "docs" / "test-reports" / "2026-11-20-increment-2"
@@ -99,11 +99,60 @@ class DecodeTests(ReplayCase):
 
 
     def test_a_recording_from_a_newer_protocol_says_so(self) -> None:  # D4
-        for number, newer in ((protocol.PROTOCOL_VERSION, False), (protocol.PROTOCOL_VERSION + 1, True)):
+        for number, newer in ((modes.READS_PROTOCOL, False), (modes.READS_PROTOCOL + 1, True)):
             item = self.decode((1.0, "rx", f"V,0.1.0,abc1234,{number}"))
             self.assertEqual(item["newer_protocol"], newer)
         for old in ("V,0.1.0,abc1234", "V,0.1.0,abc1234,x", "T,1,0,0,0,7400,0"):
             self.assertFalse(self.decode((1.0, "rx", old))["newer_protocol"])
+
+
+class NewModeTests(ReplayCase):
+    """Messages that the branches of #144, #145, #146 and #154 sent on the simulated robot."""
+
+    def test_a_mode_shows_its_phase_distance_and_end(self) -> None:  # F7
+        item = self.decode((1.0, "tx", "A,1,2,40"), (1.1, "rx", "A,21,2,1,900,0"), (1.2, "rx", "A,22,2,2,660,670"),
+                           (1.3, "rx", "A,23,2,5,2200,2200"), (1.4, "rx", "Z,1,2,6"))
+        self.assertEqual([(s[2], s[3]) for s in lane(item, "Mode")],
+                         [("obstacle avoidance: waiting", "neutral"), ("obstacle avoidance: driving", "good"),
+                          ("obstacle avoidance: turning right", "active")])
+        self.assertEqual(signal(item, "distance_cm"), [90, 66, 220])
+        self.assertEqual(signal(item, "filtered_cm"), [None, 67, 220])  # 0 means not yet
+        self.assertEqual([s[2] for s in lane(item, "Command")], ["obstacle avoidance at 40%"])
+        self.assertEqual(item["events"], [[1.4, "result", "Obstacle avoidance ended: boxed in"]])
+        self.assertEqual(item["unknown"], {})
+
+    def test_an_old_ping_is_not_shown_as_a_distance(self) -> None:  # F8
+        item = self.decode((1.0, "rx", "A,1,3,2,450,450"), (1.1, "rx", "G,0,0,0,0,3,0,0"),
+                           (1.2, "rx", "A,2,3,2,450,450"))
+        self.assertEqual(signal(item, "distance_cm"), [45, None, None])
+
+    def test_the_self_check_names_the_parts(self) -> None:  # F20
+        for report, kind, text in (
+                ("Q,1,2,192,0,0", "fault", "failed: gyro; not tested: left track, right track."),
+                ("Q,1,0,0,38,41", "result", "every part passed. Power that turned it: left track 38%")):
+            [event] = self.decode((1.0, "rx", report))["events"]
+            self.assertEqual(event[1], kind)
+            self.assertIn(text, event[2])
+
+    def test_the_no_floor_fault_has_its_name(self) -> None:  # S8
+        self.assertEqual(self.decode((1.0, "rx", "T,1,2,0,0,7400,8"))["events"], [[1.0, "fault", "Fault: no floor"]])
+
+    def test_numbers_without_a_name_still_show(self) -> None:
+        item = self.decode((1.0, "rx", "A,1,9,3,100,100"), (1.1, "rx", "Z,1,9,99"), (1.2, "rx", "A,1,2"))
+        self.assertEqual(lane(item, "Mode")[0][2], "mode 9: phase 3")
+        self.assertEqual(item["events"][0][2], "Mode 9 ended: result 99")
+        self.assertEqual(sum(item["unknown"].values()), 1)
+
+    def test_the_names_match_the_protocol_once_it_has_them(self) -> None:
+        for name in ("MODE_NAMES", "MODE_RESULTS"):
+            ours = getattr(modes, name)
+            for number, text in getattr(protocol, name, {}).items():
+                self.assertEqual(ours[number], text)
+        for mode, phases in getattr(protocol, "MODE_PHASES", {}).items():
+            self.assertEqual({n: modes.MODE_PHASES[mode][n] for n in phases}, phases)
+        self.assertEqual(getattr(protocol, "CHECK_PARTS", modes.CHECK_PARTS), modes.CHECK_PARTS)
+        if modes.FAULTS.keys() & protocol.FAULTS.keys():
+            self.assertEqual({**protocol.FAULTS, **modes.FAULTS}, protocol.FAULTS)
 
 
 class UntrustedTests(ReplayCase):
