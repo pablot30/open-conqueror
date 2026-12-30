@@ -107,6 +107,18 @@ Build and run the firmware's unit tests on the computer. **Needed since:** stage
 
 CI runs it on every pull request, so it doesn't need to be on your computer. Install it only to run `python scripts/dev.py lint` locally: `brew install cppcheck` on macOS, the distro's `cppcheck` package on Linux, or `winget install Cppcheck.Cppcheck` on Windows. Remove it the same way.
 
+### Doxygen, optional
+
+Builds the interface pages and checks the interface comments, with `python scripts/dev.py apidocs` ([interface comments](coding.md)). CI runs it on every pull request, so it doesn't need to be on your computer. **Needed since:** stage 2.
+
+| | macOS | Linux | Windows |
+|---|---|---|---|
+| Install | `brew install doxygen` | distro package, such as `doxygen` | `winget install DimitriVanHeesch.Doxygen` |
+| Update | `brew upgrade doxygen` | same as install method | `winget upgrade DimitriVanHeesch.Doxygen` |
+| Uninstall | `brew uninstall doxygen` | same as install method | `winget uninstall DimitriVanHeesch.Doxygen` |
+
+CI uses Ubuntu 24.04's package. The pages go to `build/apidocs/`, which git ignores; delete it to remove them. We haven't used the macOS or Windows commands yet.
+
 ## Connecting to the robot
 
 `conq` and the robot tests reach the robot in three ways, chosen with `--port` or `CONQ_PORT`. None needs anything installed beyond `conq`.
@@ -156,16 +168,40 @@ To stop, delete the file. The archive folder is yours: delete it when you no lon
 `conq replay` turns a recording into one web page and opens it in your browser, with every signal on one timeline (D9): motor power, heading, turn rate, distance, line sensors, battery and frame time, with the commands sent, the robot's state, its faults and the test's steps and checks. It needs no robot, no internet and nothing installed beyond `conq`.
 
 ```
-conq replay                                          the latest run in build/robot-tests/
+conq replay                                          the latest run, a test or a live view
 conq replay docs/test-reports/2026-11-20-increment-2  a run folder: every recording in it
 conq replay build/robot-tests/<time>/logs/stops.jsonl one recording
+conq replay RUN_A RUN_B                              two runs, or two recordings, on the same charts
 ```
 
 The page is a single file, `build/replay/<run>.html`, or wherever `--out` says. It holds the run's data, so treat it like the logs before sharing it.
 
 Times are when the computer received each message. In the increment 2 recordings that is within 0.1 s of the robot's own clock. The page shows a gap where there was no valid value for 2.5 s or more, or where the robot marked the value as not valid. The battery's mark comes only once a second since protocol 8, so its gaps can start and end up to a second late.
 
+The page also shows the modes whose firmware still waits for its robot test: obstacle avoidance, follow, the self-check and the no-floor stop (protocols 11 to 14). While such a mode runs, the distance chart shows the last ping beside the median that the mode uses. A ping that stops being valid can show for up to a second longer.
+
+**Comparing two runs** shows what a change did. The first run, A, is drawn with solid lines, and the second, B, with dashed ones. Run folders are matched by test name, and the page lists the tests that only one of them has. It lines both up at the first test step they share, or else at the first drive command. You can pick another moment, or move B by hand. Later steps can still drift apart when a test waits for a person, so line up again at the step you care about.
+
 For other tools, `--csv FOLDER` also writes each recording as a CSV file, with the time in seconds in the first column and one column per signal. A cell is empty when that signal had no new value at that moment.
+
+## Watching the robot live
+
+`conq live` shows the robot's telemetry in your browser as it arrives, on the same page as `conq replay` (D7, D9). It only watches: it asks the robot its version, keeps the connection alive, and sends a stop when it ends, as every `conq` command does. Ctrl+C ends it.
+
+```
+conq live --port tcp:192.168.4.1   the robot, over its own Wi-Fi network
+conq live --follow                 a test that another conq is running, without connecting to the robot
+conq live --follow run.jsonl       any recording that is being written
+```
+
+- **One program at a time holds the robot's connection,** so use `--follow` to watch a `conq test`. Over USB, connecting restarts the robot.
+- **Every session is recorded** in `build/live/<time>/`, and `conq replay` opens it. The runs aren't copied to the archive folder. It ends by itself when the recording is nearly 100 MB, the most that `conq replay` opens: many hours.
+- **The page follows the newest data.** Click a chart to stop at a moment, and use "Back to live" to go on. When messages stop coming, it says for how long.
+- **Only this computer can open the page.** `conq` serves it on 127.0.0.1, on a free port, while the command runs.
+
+For scripts and agents, `--seconds N --json` watches for that long and prints where the recording is, without opening a browser.
+
+It has been tested against a simulated robot and published recordings, not yet with the real robot.
 
 ## Planned
 
