@@ -113,6 +113,18 @@ CI runs it on every pull request, so it doesn't need to be on your computer. Ins
 
 Espressif's tools for building the camera board's firmware ([firmware/camera](../firmware/camera/README.md)). CI runs version 5.5.7 in Espressif's own container, `espressif/idf:v5.5.7`, and keeps the image, so it doesn't need to be on your computer.
 
+### Doxygen, optional
+
+Builds the interface pages and checks the interface comments, with `python scripts/dev.py apidocs` ([interface comments](coding.md)). CI runs it on every pull request, so it doesn't need to be on your computer. **Needed since:** stage 2.
+
+| | macOS | Linux | Windows |
+|---|---|---|---|
+| Install | `brew install doxygen` | distro package, such as `doxygen` | `winget install DimitriVanHeesch.Doxygen` |
+| Update | `brew upgrade doxygen` | same as install method | `winget upgrade DimitriVanHeesch.Doxygen` |
+| Uninstall | `brew uninstall doxygen` | same as install method | `winget uninstall DimitriVanHeesch.Doxygen` |
+
+CI uses Ubuntu 24.04's package. The pages go to `build/apidocs/`, which git ignores; delete it to remove them. We haven't used the macOS or Windows commands yet.
+
 ## Connecting to the robot
 
 `conq` and the robot tests reach the robot in three ways, chosen with `--port` or `CONQ_PORT`. None needs anything installed beyond `conq`.
@@ -171,6 +183,8 @@ conq replay RUN_A RUN_B                              two runs, or two recordings
 The page is a single file, `build/replay/<run>.html`, or wherever `--out` says. It holds the run's data, so treat it like the logs before sharing it.
 
 Times are when the computer received each message. In the increment 2 recordings that is within 0.1 s of the robot's own clock. The page shows a gap where there was no valid value for 2.5 s or more, or where the robot marked the value as not valid. The battery's mark comes only once a second since protocol 8, so its gaps can start and end up to a second late.
+
+The page also shows the modes whose firmware still waits for its robot test: obstacle avoidance, follow, the self-check and the no-floor stop (protocols 11 to 14). While such a mode runs, the distance chart shows the last ping beside the median that the mode uses. A ping that stops being valid can show for up to a second longer.
 
 **Comparing two runs** shows what a change did. The first run, A, is drawn with solid lines, and the second, B, with dashed ones. Run folders are matched by test name, and the page lists the tests that only one of them has. It lines both up at the first test step they share, or else at the first drive command. You can pick another moment, or move B by hand. Later steps can still drift apart when a test waits for a person, so line up again at the step you care about.
 

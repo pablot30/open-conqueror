@@ -1,8 +1,8 @@
 # Stock protocol
 
-How ELEGOO's EleRobot app talks to the stock UNO firmware. **This is reference only, not a target.** Our firmware [uses its own protocol](../decisions/0004-own-protocol-and-control-page.md). We keep this page because stage 1 uses these commands to read sensors and run motors on the stock firmware from a computer, without writing any firmware.
+How ELEGOO's EleRobot app talks to the stock UNO firmware. **This is reference only, not a target.** Our firmware [uses its own protocol](../decisions/0004-own-protocol-and-control-page.md). We keep this page because stage 1 used these commands to read sensors and run motors on the stock firmware from a computer, without writing any firmware.
 
-**Source:** the stock firmware's command handler, version TB6612 2024-06-05. ELEGOO's protocol PDF disagrees with the firmware in several places, so we treat the firmware as the reference. Only the sensor reads N:21, N:22 and N:23 have been used on our robot ([first sensor readings](../notebook/2026-11-06-first-sensor-readings.md)); the rest hasn't been tested.
+**Source:** the stock firmware's command handler, version TB6612 2024-06-05. ELEGOO's protocol PDF disagrees with the firmware in several places, so we treat the firmware as the reference. On our robot we've only used the sensor reads N:21, N:22 and N:23 ([first sensor readings](../notebook/2026-11-06-first-sensor-readings.md)), and N:1 and N:100 ([motor channels](../notebook/2026-11-06-motor-channels.md)); the rest hasn't been tested.
 
 ## Format
 
@@ -38,7 +38,9 @@ For N:7 and N:8, D1 selects an LED position (0 all, 1 left, 2 front, 3 right, 4 
 
 The PDF also lists commands 6, 9, 10, 103 and 104, which this firmware doesn't implement.
 
-## Things to confirm in stage 1
+## Not confirmed
+
+Stage 1 ended without checking these, and nothing we build needs them:
 
 - Which track N:4's D1 drives. N:1's D1=1 [drives the right track](../notebook/2026-11-06-motor-channels.md).
 - That the commands and replies match this table on the real robot.

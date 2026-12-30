@@ -252,8 +252,7 @@ CAMERA_DEFAULT_DEGREES = 45
 CAMERA_MAX_DEGREES = 90
 # Pan: left is above 90, confirmed on the robot on 2026-11-20 (tests/robot/camera.py).
 CAMERA_PAN_LEFT_SIGN = 1
-# Tilt: which way is up is NOT verified on a robot yet. The robot check of #23
-# confirms it; if up turns out to be above 90, change this one constant to 1.
+# Tilt: up is below 90, confirmed on the robot on 2026-12-29 (#105).
 CAMERA_TILT_UP_SIGN = -1
 CAMERA_WORDS = {
     "left": ("pan", CAMERA_PAN_LEFT_SIGN),
