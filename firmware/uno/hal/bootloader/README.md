@@ -8,7 +8,7 @@ Restarts the UNO into its factory bootloader when asked, so new firmware can be 
 |---|---|
 | **Requirements** | D2 (updating the UNO over Wi-Fi), SG3 (the robot doesn't move while it's flashed) |
 | **Interface** | `known()`: whether this chip has the bootloader we can enter. `enter()`: restarts into it and never returns. `uno.ino` calls them for the message `{U,328}`, and refuses while the robot drives |
-| **Unit tests** | None: it needs the real chip. The robot test `bootloader` covers it, and the message is tested in `link` |
+| **Unit tests** | None: it needs the real chip. The robot test `bootloader` covers it. The message is tested in `link`, and when the firmware accepts it in the [tests of the whole firmware](../../tests/README.md) |
 | **Monitors** | None |
 
 ## How it works

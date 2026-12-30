@@ -547,6 +547,99 @@ void movesOutsideTheLimitsAreIgnored() {  // F19
   CHECK(!mover.active());
 }
 
+void aStopOrARefusalEndsAStraightMoveToo() {  // S1
+  Mover mover;
+  mover.request({1U, MoveKind::kStraight, 50, 40}, 0U);
+  CHECK(mover.update(sense(kTable, 10U)).drive);
+  MoveInput stopped = sense(kTable, 20U);
+  stopped.driving = false;  // stopped, or the supervisor never let it start
+  const MoveStep step = mover.update(stopped);
+  CHECK(step.result == MoveResult::kStopped && !step.drive);
+  CHECK(!mover.update(sense(kTable, 30U)).drive);  // driving again doesn't bring the move back
+}
+
+void aSecondStraightMoveRunsForItsOwnTime() {  // F19
+  Mover mover;
+  mover.request({1U, MoveKind::kStraight, 5, 40}, 0U);
+  CHECK(mover.update(sense(kTable, 500U)).result == MoveResult::kDone);
+  mover.request({2U, MoveKind::kStraight, 5, 40}, 9000U);
+  CHECK(mover.update(sense(kTable, 9010U)).drive);
+  CHECK(mover.update(sense(kTable, 9490U)).drive);
+  CHECK(mover.update(sense(kTable, 9500U)).result == MoveResult::kDone);
+}
+
+void aSecondTurnForgetsTheFirst() {  // F19, S7
+  Mover mover;
+  TurnSim sim = kTable;
+  uint32_t nowMs = 0U;
+  CHECK(runMove(mover, sim, turnBy(1U, 90), nowMs).result == MoveResult::kDone);
+  sim.headingCdeg += 12000.0;  // picked up and put down facing another way
+  TurnRun run = runMove(mover, sim, turnBy(2U, 90), nowMs);
+  CHECK(run.result == MoveResult::kDone);
+  CHECK(run.turnedDeg > 85.0 && run.turnedDeg < 95.0);
+
+  // Held until it gives up, and then let go: the next turn starts at its
+  // normal power, and may take as long and be held as long as any other.
+  sim.held = true;
+  const TurnRun held = runMove(mover, sim, turnBy(3U, 90), nowMs);
+  CHECK(held.result == MoveResult::kStuck);
+  const TurnRun heldAgain = runMove(mover, sim, turnBy(4U, 90), nowMs);
+  CHECK(heldAgain.result == MoveResult::kStuck && heldAgain.frames == held.frames);
+  sim.held = false;
+  run = runMove(mover, sim, turnBy(5U, 90), nowMs);
+  CHECK(run.result == MoveResult::kDone && run.strongest < 100);
+
+  // A turn that ran out of time doesn't take any from the next one.
+  sim = TurnSim(99.0, 6.0);
+  CHECK(runMove(mover, sim, turnBy(6U, 360, 20), nowMs).result == MoveResult::kTimedOut);
+  sim = kTable;
+  CHECK(runMove(mover, sim, turnBy(7U, 90), nowMs).result == MoveResult::kDone);
+}
+
+void aBriefHoldIsNotStuck() {  // S7: only a whole second at full power is
+  Mover mover;
+  TurnSim sim = kCarpet;
+  uint32_t nowMs = 0U;
+  mover.request(turnBy(1U, 720, 180), nowMs);
+  int fullPower = 0;
+  for (int hold = 0; hold < 3; ++hold) {
+    sim.held = true;
+    fullPower = 0;
+    while (fullPower < 60) {  // 0.6 s at full power
+      nowMs += 10U;
+      const MoveStep step = mover.update(sense(sim, nowMs));
+      CHECK(step.drive);
+      if (!step.drive) {
+        return;
+      }
+      fullPower = (step.right == 100) ? (fullPower + 1) : 0;
+      sim.step(step.left, step.right);
+    }
+    sim.held = false;
+    for (int i = 0; i < 30; ++i) {  // let go: it turns again
+      nowMs += 10U;
+      const MoveStep step = mover.update(sense(sim, nowMs));
+      CHECK(step.drive);
+      sim.step(step.left, step.right);
+    }
+  }
+  CHECK(mover.active());
+}
+
+void missedReadsNowAndThenDontAddUp() {  // A5, F1, F19
+  Mover mover;
+  mover.request(turnBy(1U, 90), 0U);
+  HeadingHold hold;
+  hold.update({true, 40, 40, 1000U, SignalStatus::kValid});
+  uint32_t nowMs = 0U;
+  for (int i = 0; i < 3 * oc::config::kHoldSubstituteFrames; ++i) {  // every other read fails
+    const SignalStatus status = (i % 2 == 0) ? SignalStatus::kSubstitute : SignalStatus::kValid;
+    nowMs += 10U;
+    CHECK(mover.update(sense(kTable, nowMs, status)).drive);
+    CHECK(hold.update({true, 40, 40, 1300U, status}).state != HoldState::kNoGyro);
+  }
+}
+
 }  // namespace
 
 void runUnitTests() {
@@ -576,4 +669,9 @@ void runUnitTests() {
   aTurnCannotReleaseAHeldStop();
   aTurnAfterANeutralCommandRuns();
   movesOutsideTheLimitsAreIgnored();
+  aStopOrARefusalEndsAStraightMoveToo();
+  aSecondStraightMoveRunsForItsOwnTime();
+  aSecondTurnForgetsTheFirst();
+  aBriefHoldIsNotStuck();
+  missedReadsNowAndThenDontAddUp();
 }
