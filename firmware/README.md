@@ -4,7 +4,7 @@ Our firmware for the robot's UNO, in stage 2, as it passed increment 2 ([roadmap
 
 ## Layout
 
-The firmware is built from self-contained **units**, grouped in the four layers of the [architecture](../docs/architecture.md) (A2 and A4). Each unit has a README, a version in `library.properties`, its code in `src/` and its unit tests in `tests/`.
+The firmware is built from self-contained **units**, grouped in the four layers of the [architecture](../docs/architecture.md) (A2 and A4). Each unit has a README, a version in `library.properties`, a `CHANGELOG.md` with every version's reason and robot test, its code in `src/` and its unit tests in `tests/`.
 
 | Folder | Contents |
 |---|---|
@@ -17,7 +17,7 @@ The firmware is built from self-contained **units**, grouped in the four layers 
 | `camera/` | A third firmware, for the robot's ESP32-S3 camera board. Early work, not run on the board yet. See its [README](camera/README.md) |
 | `testing/` | The shared unit test harness, built with CMake on the host computer |
 
-`python scripts/dev.py units` lists the units and their versions. Unit tests name the requirements they check in a comment, as described in [testing](testing/README.md).
+`python scripts/dev.py units` lists the units and their versions, and warns about a version without a changelog entry. Unit tests name the requirements they check in a comment, as described in [testing](testing/README.md).
 
 ## Build, test and flash
 

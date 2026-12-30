@@ -1,4 +1,4 @@
-# 0017: The camera board is built in parallel
+# 0018: The camera board is built in parallel
 
 **Date:** 2026-12-30. **Status:** accepted. Changes the timing in [0004](0004-own-protocol-and-control-page.md), where the camera firmware followed the UNO's.
 

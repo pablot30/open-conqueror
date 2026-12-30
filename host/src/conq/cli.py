@@ -22,6 +22,7 @@ import json
 import os
 import sys
 import time
+import webbrowser
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -487,6 +488,37 @@ def cmd_test(args: argparse.Namespace) -> int:
             archive_run(run_dir)
 
 
+def printable(value: object) -> str:
+    """Text from outside, such as a file name, with control characters escaped,
+    so it can't change what the terminal shows."""
+    return "".join(c if c.isprintable() else c.encode("unicode_escape").decode("ascii") for c in str(value))
+
+
+def cmd_replay(args: argparse.Namespace) -> int:
+    from . import replay
+
+    root = repo_root()
+    try:
+        source = (Path(args.recording) if args.recording
+                  else replay.latest_run((root / "build" / "robot-tests").glob("*")))
+        run = replay.load(source)
+        out = Path(args.out) if args.out else root / "build" / "replay" / f"{run['run']}.html"
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(replay.page(run), encoding="utf-8")
+        tables = replay.write_csv(run, Path(args.csv)) if args.csv else []
+    except (OSError, replay.ReplayError) as error:
+        raise ValueError(f"could not make the replay: {printable(error)}") from error
+    if not args.json and not args.no_open:
+        webbrowser.open(out.resolve().as_uri())
+    data = {"ok": True, "page": out.as_posix(), "csv": [p.as_posix() for p in tables],
+            "recordings": [{key: item[key] for key in ("name", "duration", "messages", "skipped", "unknown")}
+                           for item in run["recordings"]]}
+    text = "\n".join([f"{printable(r['name']):<22} {r['duration']:>7} s  {r['messages']} messages"
+                      + (f", {r['skipped']} unreadable lines left out" if r["skipped"] else "")
+                      for r in data["recordings"]] + [f"Page: {printable(out)}"] + [f"CSV: {printable(p)}" for p in tables])
+    return output(args, data, text)
+
+
 def archive_folder() -> str:
     """The folder that keeps every run: CONQ_ARCHIVE, else `archive` in
     conq.local.ini, where a relative path starts at the file's folder. Empty if
@@ -613,6 +645,16 @@ def build_parser() -> argparse.ArgumentParser:
                    help="confirm the tracks are clear for tests that move the robot")
     p.add_argument("--log-dir", help="where to write logs and the report (default build/robot-tests/<time>)")
     p.set_defaults(func=cmd_test)
+    p = sub.add_parser("replay", help="replay a recording in the browser, with every signal on one timeline",
+                       description="Makes one web page from a recording and opens it. It needs no robot, "
+                                   "internet or server.")
+    p.add_argument("recording", nargs="?",
+                   help="a .jsonl log, or a run folder that `conq test` wrote (default: the latest run)")
+    p.add_argument("--out", metavar="FILE", help="where to write the page (default build/replay/<run>.html)")
+    p.add_argument("--csv", metavar="FOLDER", help="also write the signals as CSV files, for other tools")
+    p.add_argument("--no-open", action="store_true", help="write the page without opening it")
+    p.add_argument("--json", action="store_true", help="print one JSON object, and don't open the page")
+    p.set_defaults(func=cmd_replay)
     return parser
 
 

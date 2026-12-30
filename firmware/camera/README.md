@@ -1,6 +1,6 @@
 # Camera board firmware
 
-Our own firmware for the robot's ESP32-S3 camera board ([#153](https://github.com/pablot30/open-conqueror/issues/153), [decision 0017](../../docs/decisions/0017-camera-board-in-parallel.md)). **It hasn't run on the real board yet.**
+Our own firmware for the robot's ESP32-S3 camera board ([#153](https://github.com/pablot30/open-conqueror/issues/153), [decision 0018](../../docs/decisions/0018-camera-board-in-parallel.md)). **It hasn't run on the real board yet.**
 
 This first version works on the desk with only a USB cable. It reports its version, memory and image sensor, and sends photos to the computer. It has no Wi-Fi yet and doesn't touch the pins that go to the UNO, so **the robot can't drive over Wi-Fi until the factory firmware is back on the board**.
 
