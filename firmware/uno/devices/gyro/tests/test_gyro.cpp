@@ -78,6 +78,29 @@ void missedFrameKeepsLastRate() {  // A5 substitute
   CHECK(gyro.headingCdeg() == 2000U);  // 20 degrees/s for 1 s
 }
 
+void aMoveEitherWayRestartsTheCalibration() {  // F13
+  const int16_t moves[] = {500, -500};
+  for (int16_t move : moves) {
+    HeadingGyro gyro;
+    for (uint8_t i = 0U; i < oc::config::kGyroCalibrationFrames; ++i) {
+      gyro.update(i < 50U ? static_cast<int16_t>(0) : move);
+    }
+    CHECK(!gyro.calibrated());
+    // The next try forgets the frames in which the robot moved.
+    calibrate(gyro, 10);
+    CHECK(gyro.calibrated());
+    gyro.update(10);
+    CHECK(gyro.rateCdps() == 0);
+  }
+}
+
+void turningRightFromZeroWraps() {  // F1
+  HeadingGyro gyro;
+  calibrate(gyro, 0);
+  gyro.update(-131 * 90);  // 0.9 degrees to the right
+  CHECK(gyro.headingCdeg() == 35910U);
+}
+
 }  // namespace
 
 void runUnitTests() {
@@ -87,4 +110,6 @@ void runUnitTests() {
   integratesHeading();
   resolvesSlowDrift();
   missedFrameKeepsLastRate();
+  aMoveEitherWayRestartsTheCalibration();
+  turningRightFromZeroWraps();
 }

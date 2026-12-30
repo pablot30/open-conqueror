@@ -1,6 +1,8 @@
 # Unit test harness
 
-Runs every unit's tests on a computer, with nothing beyond a C++ compiler: `python scripts/dev.py test`. Each unit's `tests/` defines `runUnitTests()`, which calls its test functions, and `CHECK(condition)` from `check.h` counts and reports failures.
+Runs every unit's tests on a computer, with nothing beyond a C++ compiler: `python scripts/dev.py test`. Each unit's `tests/` defines `runUnitTests()`, which calls its test functions, and `CHECK(condition)` from `check.h` counts and reports failures. The tests of the whole firmware are in [uno/tests](../uno/tests/README.md).
+
+Check that a new test can fail: break the behaviour it protects, see the test fail, and put the code back.
 
 ## Naming the requirements a test checks
 
