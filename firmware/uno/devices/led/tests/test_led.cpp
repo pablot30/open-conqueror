@@ -50,9 +50,15 @@ void lineTrackingIsGreen() {  // F6
   CHECK(c.red == 0U && c.green == kMax / 2U && c.blue == 0U);
 }
 
+void avoidingIsYellow() {  // F7
+  const Rgb c = oc::ledColor(LedMode::kAvoiding, 1234U);
+  CHECK(c.red == kMax / 2U && c.green == kMax / 2U && c.blue == 0U);
+}
+
 }  // namespace
 
 void runUnitTests() {
+  avoidingIsYellow();
   standbyBreathesViolet();
   lowBatteryFlashesRed();
   criticalFlashesFaster();

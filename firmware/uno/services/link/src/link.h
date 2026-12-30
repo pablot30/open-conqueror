@@ -8,6 +8,7 @@
 
 #include <linefollow.h>
 #include <motion.h>
+#include <selfdrive.h>
 
 namespace oc {
 
@@ -22,6 +23,7 @@ enum class CommandType : uint8_t {
   kCamera,   // {P,pan,tilt} or {P,pan,tilt,speed}; angles 0 to 180 degrees
   kMove,     // {M,id,kind,value,speed}: a move (F19), within moveRequestValid()'s limits
   kLine,     // {L,id,speed}: line tracking (F6), speed in percent within lineSpeedValid()
+  kMode,     // {A,id,mode,speed}: a mode that drives by distance (F7), within modeRequestValid()
   kCalibration,  // {C}: ask for the line sensors' calibration and readings
   kInvalid,  // a complete message we don't understand
 };
@@ -35,8 +37,9 @@ struct Command {
   bool hasSpeed;  // kCamera: the message gave a speed
   uint16_t speed; // kCamera: degrees a second, 0 to kMaxCameraSpeedDps; 0 is as fast as possible
   MoveRequest move;  // kMove
-  uint8_t lineId;     // kLine
-  uint8_t lineSpeed;  // kLine: percent
+  uint8_t lineId;     // kLine and kMode
+  uint8_t lineSpeed;  // kLine and kMode: percent
+  ModeId mode;        // kMode
 };
 
 // Parses the body of one message, without the braces.

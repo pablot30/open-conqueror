@@ -217,6 +217,32 @@ def cmd_line(args: argparse.Namespace) -> int:
     return output(args, data, text + link_note(robot))
 
 
+def cmd_mode(args: argparse.Namespace) -> int:
+    """`conq avoid`: runs a mode that drives by distance, and says where the time went."""
+    protocol.mode_message(1, args.mode, args.speed)  # a bad speed fails before connecting
+    if args.seconds <= 0:
+        raise ValueError("the time to run must be above 0")
+    robot = connect(args)
+    try:
+        robot.wait_for_gyro()
+        since = robot.now()
+        result = robot.run_mode(args.mode, args.speed, args.seconds)
+        time.sleep(0.3)  # the last messages
+        samples = [s for _, s in robot.mode_samples(since)]
+    finally:
+        robot.close()
+    phases: dict[str, float] = {}
+    for sample in samples:
+        phases[sample.phase_name] = round(phases.get(sample.phase_name, 0.0) + 0.1, 1)
+    data = {"ok": result is None and bool(samples), "command": {"speed": args.speed, "seconds": args.seconds},
+            "mode": protocol.MODE_NAMES[args.mode],
+            "result": result.result_name if result else "ran for the whole time" if samples else "it never started",
+            "phases_s": phases, "link": robot.link_summary()}
+    text = (f"{data['mode'].capitalize()} at {args.speed}%: {data['result']}. "
+            + ", ".join(f"{name} {seconds:.1f} s" for name, seconds in phases.items()))
+    return output(args, data, text + link_note(robot))
+
+
 def cmd_calibration(args: argparse.Namespace) -> int:
     robot = connect(args)
     try:
@@ -542,6 +568,11 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--speed", type=int, default=protocol.LINE_DEFAULT_SPEED, metavar="PERCENT",
                    help=f"15 to 60 (default {protocol.LINE_DEFAULT_SPEED})")
     p.set_defaults(func=cmd_line)
+    p = sub.add_parser("avoid", parents=[common],
+                       help="drive around for a time, turning away from obstacles")
+    p.add_argument("seconds", type=float, help="how long, then it stops")
+    p.add_argument("--speed", type=int, default=protocol.MODE_DEFAULT_SPEED, help="percent, 20 to 50 (default 40)")
+    p.set_defaults(func=cmd_mode, mode=protocol.MODE_AVOID)
     sub.add_parser("calibration", parents=[common],
                    help="the line sensors' stored calibration and their readings now").set_defaults(func=cmd_calibration)
     p = sub.add_parser("ir", parents=[common], help="the IR remote: record its key codes, or listen")

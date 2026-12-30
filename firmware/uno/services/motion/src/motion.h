@@ -114,6 +114,7 @@ const uint8_t kStraightMaxDs = 100U;
 }  // namespace config
 
 enum class MoveKind : uint8_t {
+  kNone = 0,      // no request yet; zero, so that a Mover starts as all zeros and takes no flash
   kTurn = 1,      // value: degrees, positive left (counterclockwise); speed: degrees a second
   kStraight = 2,  // value: tenths of a second; speed: percent, negative backward
 };
@@ -178,7 +179,7 @@ class Mover {
   MoveStep end(MoveResult result, bool stop);
   MoveStep turn(const MoveInput& input);
 
-  MoveRequest request_ = {0U, MoveKind::kTurn, 0, 0};
+  MoveRequest request_ = {0U, MoveKind::kNone, 0, 0};
   bool active_ = false;
   bool cancelled_ = false;
   bool started_ = false;     // the first drive request has gone out

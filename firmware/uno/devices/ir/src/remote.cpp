@@ -46,16 +46,18 @@ RemoteRequest RemoteDriver::onKey(Key key, uint32_t nowMs) {
     stop.action = RemoteAction::kStop;
     return stop;
   }
-  if (key == Key::kOne) {
+  if ((key == Key::kOne) || (key == Key::kTwo)) {
     holding_ = false;  // an arrow let go just before must not stop the mode
     held_ = Key::kNone;
     // One press starts it once, even if the remote resends the whole frame
     // while the key is held, so a stop in the meantime holds (S1).
-    const bool samePress = oneSeen_ && ((nowMs - lastOneMs_) < config::kRemoteReleaseMs);
-    oneSeen_ = true;
-    lastOneMs_ = nowMs;
+    const bool samePress = (lastModeKey_ == key) && ((nowMs - lastModeKeyMs_) < config::kRemoteReleaseMs);
+    lastModeKey_ = key;
+    lastModeKeyMs_ = nowMs;
     RemoteRequest start = kNothing;
-    start.action = samePress ? RemoteAction::kNone : RemoteAction::kStartLine;
+    if (!samePress) {
+      start.action = (key == Key::kOne) ? RemoteAction::kStartLine : RemoteAction::kStartAvoid;
+    }
     return start;
   }
   if (!isArrow(key)) {

@@ -13,7 +13,7 @@ from typing import Any
 
 BAUD = 9600
 DONGLE_BAUD = 115200  # the R4's USB goes through its ESP32-S3, which needs this rate
-PROTOCOL_VERSION = 11  # the firmware reports its own in the version message
+PROTOCOL_VERSION = 12  # the firmware reports its own in the version message
 
 STATES = {0: "standby", 1: "driving", 2: "stopped"}
 FAULTS = {0x01: "link timeout", 0x02: "battery low", 0x04: "battery critical", 0x08: "no floor"}
@@ -220,6 +220,58 @@ class LineCalibration:
         return f"{text}\nNow:   {three(self.now)}"
 
 
+# The modes that drive by distance (F7, protocol 12): {A,id,mode,speed} from the
+# computer, {A,...} ten times a second from the robot while one runs, and
+# {Z,id,mode,result} when it ends. The numbers match firmware/uno/services/selfdrive/
+# and the modes' own units.
+MODE_AVOID = 2
+MODE_SPEED = (20, 50)
+MODE_DEFAULT_SPEED = 40
+MODE_NAMES = {MODE_AVOID: "obstacle avoidance"}
+MODE_PHASES = {MODE_AVOID: {1: "waiting", 2: "driving", 3: "turning left", 4: "looking left", 5: "turning right",
+                            6: "looking right", 7: "turning away", 8: "looking ahead"}}
+MODE_RESULTS = {1: "stopped", 2: "no floor", 3: "no distance: the ultrasonic hears no echoes", 4: "no gyro",
+                5: "stuck", 6: "boxed in"}
+
+
+def mode_message(run_id: int, mode: int, speed: int) -> bytes:
+    if not 1 <= run_id <= 255:
+        raise ValueError("a run's id is 1 to 255")
+    if mode not in MODE_NAMES:
+        raise ValueError(f"no such mode: {mode}")
+    if not MODE_SPEED[0] <= speed <= MODE_SPEED[1]:
+        raise ValueError(f"a mode's speed is {MODE_SPEED[0]} to {MODE_SPEED[1]} percent")
+    return f"{{A,{run_id},{mode},{speed}}}".encode("ascii")
+
+
+@dataclass
+class ModeSample:
+    """{A,seq,mode,phase,distance,filtered}: distances in millimetres, by the last ping and as the mode uses it."""
+
+    seq: int  # as in LineSample
+    mode: int
+    phase: int
+    distance_mm: int
+    filtered_mm: int  # the median of three pings; 0 while there aren't three
+
+    @property
+    def phase_name(self) -> str:
+        return MODE_PHASES.get(self.mode, {}).get(self.phase, str(self.phase))
+
+
+@dataclass
+class ModeResult:
+    """{Z,id,mode,result}: a mode ended. id 0 means it was started on the robot."""
+
+    run_id: int
+    mode: int
+    result: int
+
+    @property
+    def result_name(self) -> str:
+        return MODE_RESULTS.get(self.result, str(self.result))
+
+
 def _numbers(values: list[str], count: int) -> list[int] | None:
     try:
         numbers = [int(v) for v in values]
@@ -236,6 +288,16 @@ def parse_line_sample(values: list[str]) -> LineSample | None:
 def parse_line_result(values: list[str]) -> LineResult | None:
     numbers = _numbers(values, 2)
     return LineResult(*numbers) if numbers else None
+
+
+def parse_mode_sample(values: list[str]) -> ModeSample | None:
+    numbers = _numbers(values, 5)
+    return ModeSample(*numbers) if numbers else None
+
+
+def parse_mode_result(values: list[str]) -> ModeResult | None:
+    numbers = _numbers(values, 3)
+    return ModeResult(*numbers) if numbers else None
 
 
 def parse_calibration(values: list[str]) -> LineCalibration | None:

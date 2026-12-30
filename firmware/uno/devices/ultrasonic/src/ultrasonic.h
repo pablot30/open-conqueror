@@ -70,6 +70,20 @@ class Ranger {
   uint16_t distanceMm_ = 0U;
 };
 
+// The median of the last three distances, so that one false reading, which
+// our floor logs show now and then, never decides anything.
+class MedianOfThree {
+ public:
+  void reset() { count_ = 0U; }
+  void add(uint16_t mm);
+  bool ready() const { return count_ == 3U; }
+  uint16_t value() const;  // 0 until it's ready
+
+ private:
+  uint16_t last_[3] = {0U, 0U, 0U};  // the newest first
+  uint8_t count_ = 0U;
+};
+
 namespace ultrasonic_hw {
 // Sets the pins and attaches the echo to the pin-change interrupt.
 void begin();
