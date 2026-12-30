@@ -91,6 +91,7 @@ firmware/
   uno/                  the guard
     uno.ino             connects the units
     VERSION             the firmware's own version (decision 0012)
+    tests/              tests of the whole firmware on a simulated robot, run on the host computer
     modes/  services/  devices/  hal/
       <unit>/           one folder per unit, such as services/battery/
         README.md       what it does, the requirements and checks it covers, its interface
@@ -113,7 +114,7 @@ VERSION                 the product release's version (decision 0012)
 
 - **Units are self-contained.** Everything about a unit lives in its folder, so it can be understood, tested, versioned and owned on its own, by a person or an agent. Google's Pigweed and the Zephyr RTOS organise embedded code the same way. `CODEOWNERS` can assign folders once there's more than one owner.
 - **Each unit is laid out like an Arduino library.** We checked on 2026-11-11 that the Arduino build compiles a unit's `src/` and ignores its `tests/`, and that it reports the unit's version from `library.properties` in its JSON output. So every build log lists the version of every unit (D4).
-- **Unit tests live in the unit; robot tests live in `tests/robot/`,** because they test several units together. Each unit's README links to the robot tests that cover it.
+- **Unit tests live in the unit, tests of the whole firmware in `uno/tests/`, and robot tests in `tests/robot/`,** because the last two test several units together. Each unit's README links to the robot tests that cover it.
 - **The command is `conq`,** short and clearly about the Conqueror. `oc` was rejected because it's already the name of OpenShift's command line tool.
 - `firmware/camera/` joined early, during stage 2 ([0018](decisions/0018-camera-board-in-parallel.md)).
 - **When a second robot type arrives,** firmware moves into a folder per robot, such as `robots/conqueror/` and `robots/<drone>/`. The protocol, host package, simulator and missions stay shared. Not before: we can't know the right split until there's a second robot.

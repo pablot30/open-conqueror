@@ -9,6 +9,7 @@ The firmware is built from self-contained **units**, grouped in the four layers 
 | Folder | Contents |
 |---|---|
 | `uno/uno.ino` | Connects the units. No logic of its own beyond that |
+| `uno/tests/` | [Tests of the whole firmware](uno/tests/README.md), on a computer with simulated hardware: every kind of stop, for everything that can move the robot |
 | `uno/services/` | `safety` (the only code that decides what the motors do), `motion` (heading hold, and moves by angle and time), `battery`, `link` (the protocol), `scheduler` (the 10 ms frame), `diagnostics` (monitors, events, signal status) |
 | `uno/devices/` | `button` (MODE button debouncing), `gyro` (turn rate and heading), `servos` (camera pan and tilt), `led` (the status LED), `ultrasonic` (distance, timed without blocking), `ir` (the remote: decoder, key table, arrow driving), `line` (the three line sensors and their calibration) |
 | `uno/hal/` | `board`: the motor driver, battery divider and MODE button pins. `pinchange`: the one pin-change interrupt that the ultrasonic echo and the IR receiver share. Device units keep their own hardware code in files ending in `_hw.cpp`, which only build for the board |
@@ -26,7 +27,7 @@ Install the tools in [tools.md](../docs/tools.md) first. From the repo root, on 
 ```
 python scripts/dev.py setup          # once: the pinned Arduino cores and libraries
 python scripts/dev.py build          # add --json for a report agents can read
-python scripts/dev.py test           # all units; or test one: dev.py test safety
+python scripts/dev.py test           # everything; or one unit: dev.py test safety; or the whole firmware: dev.py test uno
 python scripts/dev.py upload         # finds the port if only one is connected
 ```
 
