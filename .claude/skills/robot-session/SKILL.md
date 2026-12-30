@@ -20,6 +20,7 @@ The robot is physical. Follow the robot rules in `AGENTS.md`: don't flash it, an
 5. **Record the results:**
    - comment on each pull request and issue with the result and the log path;
    - tick the robot-check box when a check passes;
+   - write the result under "Robot test" in the changelog entry of each unit the pull request changes (decision 0012);
    - mark the pull request ready for review only when every check passed.
    - Logs from `build/robot-tests/` must be kept, as `docs/test-reports/README.md` and #69 say.
    - An increment's last session gets a test report.

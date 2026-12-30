@@ -22,6 +22,7 @@ from __future__ import annotations
 import argparse
 import io
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -29,6 +30,7 @@ import xml.etree.ElementTree as ElementTree
 from pathlib import Path
 from typing import Any
 
+import changelogs
 import docscheck
 import status as project_status
 import traceability
@@ -169,16 +171,39 @@ def unbumped_units(units: list[dict[str, Any]], base: str) -> list[str]:
     return problems
 
 
+def changed_files(base: str) -> list[str]:
+    """Files that differ from where this branch left base, new ones included."""
+    git = require("git")
+    ref = subprocess.run([git, "merge-base", base, "HEAD"], cwd=ROOT, text=True,
+                         capture_output=True, check=False).stdout.strip()
+    if not ref:
+        return []  # unbumped_units() reports it
+    names: list[str] = []
+    for cmd in (["diff", "--name-only", ref], ["ls-files", "--others", "--exclude-standard"]):
+        names += subprocess.run([git, *cmd], cwd=ROOT, text=True, capture_output=True,
+                                check=False).stdout.splitlines()
+    return names
+
+
 def units_cmd(args: argparse.Namespace) -> int:
     units = find_units()
     problems = check_names(units)
     if args.base:
         problems += unbumped_units(units, args.base)
+    warnings = (changelogs.unit_problems(ROOT, units)
+                + changelogs.component_problems(ROOT, changed_files(args.base) if args.base else []))
+    if changelogs.REQUIRED:
+        problems, warnings = problems + warnings, []
+    if os.environ.get("GITHUB_ACTIONS") == "true":
+        for warning in warnings:  # GitHub shows these on the pull request
+            print("::warning title=Changelog::" + warning.replace("%", "%25"), file=sys.stderr)
     text = "\n".join(f"{u['firmware']:<7} {u['layer']:<9} {u['name']:<12} {u['version']:<8} {u['path']}"
                      for u in units)
     if problems:
         text += "\n" + "\n".join(problems)
-    return emit({"ok": not problems, "units": units, "problems": problems}, args.json, text)
+    if warnings:
+        text += "\n" + "\n".join(f"warning: {w}" for w in warnings)
+    return emit({"ok": not problems, "units": units, "problems": problems, "warnings": warnings}, args.json, text)
 
 
 # --- Arduino cores and libraries --------------------------------------------
@@ -458,8 +483,9 @@ def main() -> int:
     p.add_argument("--json", action="store_true", help="print a JSON report")
     p.set_defaults(func=test)
     sub.add_parser("lint", help="run cppcheck").set_defaults(func=lint)
-    p = sub.add_parser("units", help="list the firmware units")
-    p.add_argument("--base", help="also check that every unit changed since this git ref has a new version")
+    p = sub.add_parser("units", help="list the firmware units, and check their changelogs")
+    p.add_argument("--base", help="also check that every unit changed since this git ref has a new version, and that "
+                                     "conq's and the other firmwares' changelogs changed with their code")
     p.add_argument("--json", action="store_true", help="print a JSON report")
     p.set_defaults(func=units_cmd)
     p = sub.add_parser("upload", help="flash a firmware")
