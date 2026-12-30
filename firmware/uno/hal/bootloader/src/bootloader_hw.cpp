@@ -12,16 +12,17 @@ namespace {
 // firmware unless the reset was external. That check takes 10 bytes:
 //   eor r1,r1 / in r24,MCUSR / out MCUSR,r1 / sbrs r24,1 / rcall appStart
 // The jump goes to the instruction after it.
-const uint16_t kCheckStart = 0x7E00U;
-const uint16_t kCheck[] PROGMEM = {0x2411U, 0xB784U, 0xBE14U, 0xFF81U, 0xD0F0U};
+const uint16_t kLastOfCheck = 0x7E08U;
+const uint16_t kRcallAppStart = 0xD0F0U;
 #define OC_BOOTLOADER_AFTER_CHECK "0x7E0A"
 const uint16_t kVersionAddress = 0x7FFEU;
 const uint16_t kVersion = 0x0404U;  // 4.4
 
 // Survives a reset, because .noinit isn't cleared at startup. After power-on
-// it holds chance values, so it's 32 bits long: a false match is one in 2^32.
-const uint32_t kRequested = 0xB007AB1EUL;
-uint32_t request __attribute__((section(".noinit")));
+// it holds chance values. A false match does no harm: the bootloader waits for
+// about a second and starts the firmware.
+const uint16_t kRequested = 0xB007U;
+uint16_t request __attribute__((section(".noinit")));
 
 }  // namespace
 
@@ -39,13 +40,10 @@ extern "C" void ocEnterBootloaderIfRequested() {
 namespace oc {
 namespace bootloader {
 
+// The version, and the instruction just before the one we jump to. Another
+// bootloader, or another build of this one, differs in at least one of them.
 bool known() {
-  for (uint8_t i = 0U; i < (sizeof(kCheck) / sizeof(kCheck[0])); ++i) {
-    if (pgm_read_word(kCheckStart + (2U * i)) != pgm_read_word(&kCheck[i])) {
-      return false;
-    }
-  }
-  return pgm_read_word(kVersionAddress) == kVersion;
+  return (pgm_read_word(kVersionAddress) == kVersion) && (pgm_read_word(kLastOfCheck) == kRcallAppStart);
 }
 
 void enter() {
