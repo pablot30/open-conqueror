@@ -70,7 +70,8 @@ def collect(days: int = 7, fetch: Fetch = gh_fetch, now: datetime | None = None)
             if is_open and pr.get("draft"):
                 unlabelled.append(entry)
             continue
-        if not (is_open or in_window):
+        # A new comment updates its pull request, so an older one holds no recent result.
+        if not (is_open or in_window or when(pr["updated_at"]) >= since):
             continue
         comments = fetch(f"repos/{REPO}/issues/{number}/comments?per_page=100")
         if comments is None:
@@ -84,6 +85,8 @@ def collect(days: int = 7, fetch: Fetch = gh_fetch, now: datetime | None = None)
         first_pass = next((at for at, passed in checks if passed), None)
         if is_open:
             (passed_open if checks and checks[-1][1] else waiting).append(entry)
+        elif not in_window:
+            continue  # closed without merging, or merged earlier: only its recent checks count
         elif first_pass is None:
             unrecorded.append(number)
         else:

@@ -14,9 +14,10 @@ import flow  # noqa: E402
 NOW = datetime(2026, 12, 30, 12, tzinfo=timezone.utc)
 
 
-def pull(number, opened, merged=None, robot=False, draft=False, title="a change"):
+def pull(number, opened, merged=None, robot=False, draft=False, title="a change", state=None, updated=None):
     return {"number": number, "title": title, "created_at": opened, "merged_at": merged, "draft": draft,
-            "state": "closed" if merged else "open", "labels": [{"name": "needs-robot"}] if robot else []}
+            "state": state or ("closed" if merged else "open"), "updated_at": updated or merged or opened,
+            "labels": [{"name": "needs-robot"}] if robot else []}
 
 
 def comment(body, at="2026-12-29T12:00:00Z", who="OWNER"):
@@ -55,6 +56,16 @@ class FlowTests(unittest.TestCase):
         self.assertEqual([e["number"] for e in result["waiting_for_robot"]], [1])
         self.assertEqual([e["number"] for e in result["passed_not_merged"]], [2])
         self.assertEqual((result["robot_checked"], result["robot_failed"]), ([1, 2], [1, 2]))
+
+    def test_recent_checks_count_on_abandoned_and_earlier_merged_work(self) -> None:
+        failed = comment("Robot check, 2026-12-29: failed.")
+        recent = "2026-12-29T12:00:00Z"
+        pulls = [pull(1, "2026-12-10T12:00:00Z", robot=True, state="closed", updated=recent),
+                 pull(2, "2026-12-10T12:00:00Z", "2026-12-11T12:00:00Z", robot=True, updated=recent)]
+        result = flow.collect(7, github(pulls, {1: [failed], 2: [failed]}), NOW)
+        self.assertEqual((result["robot_checked"], result["robot_failed"]), ([1, 2], [1, 2]))
+        self.assertEqual((result["merged"]["robot"]["count"], result["waiting_for_robot"]), (0, []))
+        self.assertEqual(result["merged_without_recorded_check"], [])
 
     def test_only_results_from_the_repos_own_people_count(self) -> None:
         for body, who in (("Robot check, 2026-12-29: passed.", "NONE"),
