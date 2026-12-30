@@ -20,6 +20,7 @@
 #include <motion.h>
 #include <pinchange.h>
 #include <safety.h>
+#include <scan.h>
 #include <scheduler.h>
 #include <selfcheck.h>
 #include <selfdrive.h>
@@ -44,8 +45,9 @@ namespace {
 // 11 adds "no floor" (8) to telemetry's faults;
 // 12 adds the modes that drive by distance: {A} both ways, and {Z};
 // 13 adds follow to them;
-// 14 adds the self-check: mode 4 in {A} and {Z}, and its report {Q}.
-const int32_t kProtocolVersion = 14;
+// 14 adds the self-check: mode 4 in {A} and {Z}, and its report {Q};
+// 15 adds the scan: mode 5 in {A} and {Z}, with its angle at the end of {A}.
+const int32_t kProtocolVersion = 15;
 
 // Periodic work, in frames of 10 ms. Phases keep messages apart.
 const uint32_t kBatteryEveryFrames = 2U;     // 20 ms
@@ -85,6 +87,7 @@ oc::LineFollower lineFollower;
 oc::Avoider avoider;
 oc::Follower follower;
 oc::SelfCheck checker;
+oc::Scanner scanner;
 bool checkPending = false;      // its report still has to be sent
 bool checkOnLed = false;        // and is being shown on the LED
 uint32_t checkDoneMs = 0U;
@@ -226,6 +229,8 @@ oc::SelfDrive& selfDrive(oc::ModeId mode) {
       return follower;
     case oc::ModeId::kCheck:
       return checker;
+    case oc::ModeId::kScan:
+      return scanner;
     case oc::ModeId::kAvoid:
     default:
       return avoider;
@@ -243,6 +248,9 @@ oc::SelfDrive* runningSelfDrive() {
   if (checker.active()) {
     return &checker;
   }
+  if (scanner.active()) {
+    return &scanner;
+  }
   return nullptr;
 }
 
@@ -255,6 +263,7 @@ void cancelRuns() {
   avoider.cancel();
   follower.cancel();
   checker.cancel();
+  scanner.cancel();
 }
 
 // A key on the remote starts a mode. S6: it starts from a stop, whatever was
@@ -531,15 +540,23 @@ void sendLineReport() {
 
 // {A,seq,mode,phase,distance,filtered}: 10 a second while a mode that drives
 // by distance runs. seq as in {L}; the last ping's distance and the median
-// the mode decides with, in millimetres.
+// the mode decides with, in millimetres. A scan (F21) adds the angle, in
+// degrees since it started, and its distance is 0 if no echo came since the
+// message before.
 void sendMode(uint32_t frames, oc::ModeId mode, const oc::SelfDrive& run) {
   oc::MessageWriter message('A');
   message.field(static_cast<int32_t>((frames / kLineEveryFrames) % 100U));
   message.field(static_cast<int32_t>(mode));
   message.field(static_cast<int32_t>(run.phase()));
-  message.field(static_cast<int32_t>(ranger.lastDistanceMm()));
+  const bool scan = (mode == oc::ModeId::kScan);
+  message.field(static_cast<int32_t>(scan ? scanner.readingMm() : ranger.lastDistanceMm()));
   message.field(static_cast<int32_t>(run.distanceMm()));
-  send(message);
+  if (scan) {
+    message.field(static_cast<int32_t>(scanner.angleDeg()));
+  }
+  if (send(message)) {
+    scanner.reported();
+  }
 }
 
 // {Q,id,failed,untested,left,right}: the self-check's report (F20), just
@@ -596,12 +613,13 @@ __attribute__((noinline)) oc::ModeStep updateCheck(const oc::ModeInput& input, b
   return step;
 }
 
-// The modes that drive by distance (F7, F8), and the self-check. Like a move,
+// The modes that drive by distance (F7, F8), the self-check and the scan. Like a move,
 // they ask the safety supervisor for tracks or a stop.
 void updateModes(uint32_t nowMs, bool driveAllowed) {
   const bool avoiding = avoider.active();
   const bool checking = checker.active();
-  if (avoiding || checking || follower.active()) {
+  const bool scanning = scanner.active();
+  if (avoiding || checking || scanning || follower.active()) {
     oc::ModeInput input;
     input.nowMs = nowMs;
     input.driving = (safety.state() == oc::DriveState::kDriving);
@@ -613,8 +631,20 @@ void updateModes(uint32_t nowMs, bool driveAllowed) {
     input.distanceMm = ranger.lastDistanceMm();
     // Until a failed sensor has healed, its distance can't be used.
     input.ranging = diagnostics.inhibited(oc::kInhibitRanging) ? oc::SignalStatus::kError : distance.status;
-    const oc::ModeStep step = checking ? updateCheck(input, driveAllowed)
-                                       : (avoiding ? avoider.update(input) : follower.update(input));
+    oc::ModeId mode = oc::ModeId::kFollow;
+    oc::ModeStep step;
+    if (checking) {
+      mode = oc::ModeId::kCheck;
+      step = updateCheck(input, driveAllowed);
+    } else if (avoiding) {
+      mode = oc::ModeId::kAvoid;
+      step = avoider.update(input);
+    } else if (scanning) {
+      mode = oc::ModeId::kScan;
+      step = scanner.update(input);
+    } else {
+      step = follower.update(input);
+    }
     if (step.drive) {
       safety.drive(step.left, step.right, step.commandMs);
     }
@@ -622,8 +652,6 @@ void updateModes(uint32_t nowMs, bool driveAllowed) {
       safety.stop();
     }
     if (step.result != oc::ModeResult::kNone) {
-      const oc::ModeId mode =
-          checking ? oc::ModeId::kCheck : (avoiding ? oc::ModeId::kAvoid : oc::ModeId::kFollow);
       modeReport = {true, selfDrive(mode).id(), mode, step.result};
     }
   }
@@ -718,6 +746,9 @@ oc::LedMode ledMode() {
   }
   if (checker.active()) {
     return oc::LedMode::kChecking;
+  }
+  if (scanner.active()) {
+    return oc::LedMode::kScanning;
   }
   if (safety.state() == oc::DriveState::kDriving) {
     return oc::LedMode::kDriving;
@@ -815,6 +846,8 @@ void runFrame(uint32_t frames, uint32_t nowMs) {
       sendMode(frames, oc::ModeId::kFollow, follower);
     } else if (checker.active()) {
       sendMode(frames, oc::ModeId::kCheck, checker);
+    } else if (scanner.active()) {
+      sendMode(frames, oc::ModeId::kScan, scanner);
     } else {
       sendLine(frames);
     }

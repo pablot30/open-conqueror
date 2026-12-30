@@ -29,12 +29,13 @@ const uint8_t kSelfDriveSettleFrames = 20U;
 const uint8_t kSelfDriveMeasureFrames = 60U;
 }  // namespace config
 
-// The modes, numbered as their keys on the remote. The numbers go out in the
-// mode's messages.
+// The modes, numbered as their keys on the remote, for those that have one.
+// The numbers go out in the mode's messages.
 enum class ModeId : uint8_t {
   kAvoid = 2,
   kFollow = 3,
   kCheck = 4,  // the self-check (F20), which drives by the gyro instead
+  kScan = 5,   // only from the computer (F21)
 };
 
 // How a mode ended. The numbers go out in the mode's finished message.
@@ -48,6 +49,7 @@ enum class ModeResult : uint8_t {
   kBoxedIn = 6,     // obstacles all round
   kLost = 7,        // searched both ways, nothing to follow
   kChecked = 8,     // the self-check finished; its report says how each part did
+  kScanned = 9,     // the scan turned all the way round
 };
 
 bool modeRequestValid(int16_t mode, int16_t speedPercent);
@@ -107,7 +109,7 @@ class SelfDrive {
   ModeStep tracks(int8_t left, int8_t right) const;
   // A phase that stands still, then turns by an angle, positive left. True
   // when it's done; otherwise step says what to return.
-  bool turned(int16_t degrees, const ModeInput& input, ModeStep& step);
+  bool turned(int16_t degrees, const ModeInput& input, ModeStep& step, int16_t dps = config::kSelfDriveTurnDps);
   // A phase that stands still, then takes a fresh distance. True when it's
   // done; mm is 0 if the distance is unknown, which must never pass for clear.
   bool measured(uint16_t& mm);

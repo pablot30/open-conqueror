@@ -38,6 +38,7 @@ SENT_ENUMS: dict[str, str | None] = {
     # From the pull requests open on 2026-12-30 (#145, #146, #154).
     "ModeId": "MODE_NAMES", "ModeResult": "MODE_RESULTS", "AvoidPhase": "MODE_PHASES.2",
     "FollowPhase": "MODE_PHASES.3", "CheckPhase": "MODE_PHASES.4", "CheckPart": None,
+    "ScanPhase": "MODE_PHASES.5",
 }
 INTERNAL_ENUMS = {"IrKind", "Key", "RemoteAction", "LedMode", "LineSeen", "Action", "BatteryLevel", "MonitorResult",
                   "CommandType", "Reaction", "Phase"}

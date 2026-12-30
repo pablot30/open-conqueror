@@ -3,7 +3,7 @@
 namespace oc {
 
 bool modeRequestValid(int16_t mode, int16_t speedPercent) {
-  return (mode >= static_cast<int16_t>(ModeId::kAvoid)) && (mode <= static_cast<int16_t>(ModeId::kCheck)) &&
+  return (mode >= static_cast<int16_t>(ModeId::kAvoid)) && (mode <= static_cast<int16_t>(ModeId::kScan)) &&
          (speedPercent >= static_cast<int16_t>(config::kSelfDriveMinSpeedPercent)) &&
          (speedPercent <= static_cast<int16_t>(config::kSelfDriveMaxSpeedPercent));
 }
@@ -115,14 +115,14 @@ bool SelfDrive::advance(const ModeInput& input, ModeStep& step) {
   return true;
 }
 
-bool SelfDrive::turned(int16_t degrees, const ModeInput& input, ModeStep& step) {
+bool SelfDrive::turned(int16_t degrees, const ModeInput& input, ModeStep& step, int16_t dps) {
   step = tracks(0, 0);
   if (frames_ <= config::kSelfDriveSettleFrames) {
     return false;
   }
   if (frames_ == (config::kSelfDriveSettleFrames + 1U)) {
     turnId_ = (turnId_ == 1U) ? 2U : 1U;  // a new id starts a new turn
-    turner_.request({turnId_, MoveKind::kTurn, degrees, config::kSelfDriveTurnDps}, input.nowMs);
+    turner_.request({turnId_, MoveKind::kTurn, degrees, dps}, input.nowMs);
   }
   // The turn's own stop isn't passed on: the mode brakes and carries on.
   const MoveStep turn = turner_.update({input.nowMs, input.driving, input.headingCdeg, input.rateCdps, input.gyro});

@@ -28,6 +28,14 @@ Rgb yellow(uint8_t level) {
   return c;
 }
 
+Rgb cyan(uint8_t level) {
+  Rgb c;
+  c.red = 0U;
+  c.green = level;
+  c.blue = level;
+  return c;
+}
+
 Rgb blue(uint8_t level) {
   Rgb c;
   c.red = 0U;
@@ -69,6 +77,8 @@ Rgb ledColor(LedMode mode, uint32_t nowMs) {
       return yellow(config::kLedMaxLevel / 2U);
     case LedMode::kFollowing:
       return blue(config::kLedMaxLevel / 2U);
+    case LedMode::kScanning:
+      return cyan(config::kLedMaxLevel / 2U);
     case LedMode::kChecking: {
       const uint32_t turn = (nowMs / config::kLedCheckColourMs) % 3U;
       const uint8_t level = config::kLedMaxLevel / 2U;

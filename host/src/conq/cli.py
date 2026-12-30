@@ -23,11 +23,12 @@ import os
 import sys
 import time
 import webbrowser
+from dataclasses import asdict
 from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from . import __version__, network, protocol, robottest
+from . import __version__, network, protocol, robottest, scan
 from .link import PortError, Robot, choose_port, is_dongle, usb_ports
 
 VERSION_WAIT_S = 0.5  # for the robot's version; without it, there's just no note
@@ -249,6 +250,27 @@ def cmd_mode(args: argparse.Namespace) -> int:
     text = (f"{data['mode'].capitalize()} at {args.speed}%: {data['result']}. "
             + ", ".join(f"{name} {seconds:.1f} s" for name, seconds in phases.items()))
     return output(args, data, text + link_note(robot))
+
+
+def cmd_scan(args: argparse.Namespace) -> int:
+    """`conq scan`: turns the robot once and draws what is around it (F21)."""
+    robot = connect(args)
+    try:
+        robot.wait_for_gyro()
+        result, found = robot.scan()
+    finally:
+        robot.close()
+    near = scan.nearest(found)
+    data = {"ok": result is not None and result.result == protocol.MODE_SCANNED
+            and any(r.distance_mm is not None for r in found),
+            "result": result.result_name if result else "it didn't finish",
+            "range_mm": protocol.SCAN_RANGE_MM, "nearest": asdict(near) if near else None,
+            "readings": [asdict(r) for r in found], "link": robot.link_summary()}
+    silent = sum(1 for r in found if r.distance_mm is None)
+    lines = [f"Scan: {data['result']}. {len(found)} readings, {silent} without an echo.",
+             f"Nearest: {(near.distance_mm or 0) / 10:.0f} cm from the sensor, {scan.direction(near.angle_deg)}."
+             if near else "It heard nothing within 4 m.", scan.draw(found)]
+    return output(args, data, "\n".join(filter(None, lines)) + link_note(robot))
 
 
 CHECK_HINTS = {
@@ -655,6 +677,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--speed", type=int, default=protocol.MODE_DEFAULT_SPEED,
                    help="the fastest, in percent, 20 to 50 (default 40)")
     p.set_defaults(func=cmd_mode, mode=protocol.MODE_FOLLOW)
+    sub.add_parser("scan", parents=[common],
+                   help="turn once on the spot and draw what is around the robot").set_defaults(func=cmd_scan)
     sub.add_parser("check", parents=[common],
                    help="the robot tests its own parts; it turns a little each way").set_defaults(func=cmd_check)
     sub.add_parser("calibration", parents=[common],

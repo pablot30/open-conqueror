@@ -1,6 +1,6 @@
 // The status LED, one WS2812 on D4: violet breathing in standby (F5),
 // steady violet while driving,
-// steady green while tracking a line (F6), yellow while avoiding obstacles (F7), blue while following (F8), each colour in turn during the self-check (F20), red flashing on a low battery (F15) and
+// steady green while tracking a line (F6), yellow while avoiding obstacles (F7), blue while following (F8), each colour in turn during the self-check (F20), cyan during a scan (F21), red flashing on a low battery (F15) and
 // faster on a critical one. led.cpp is the patterns; led_hw.cpp sends them.
 #ifndef OC_LED_H
 #define OC_LED_H
@@ -41,6 +41,7 @@ enum class LedMode : uint8_t {
   kAvoiding,         // F7
   kFollowing,        // F8
   kChecking,         // F20: red, green and blue in turn, to show that all three work
+  kScanning,         // F21
   kBatteryLow,       // F15
   kBatteryCritical,  // F15, faster
 };
