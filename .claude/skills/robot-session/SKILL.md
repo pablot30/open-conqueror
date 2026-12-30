@@ -18,7 +18,7 @@ The robot is physical. Follow the robot rules in `AGENTS.md`: don't flash it, an
    - what to watch for.
 4. **Run** with `conq test <name>`. If a test fails, stop and look at the log before trying again.
 5. **Record the results:**
-   - comment on each pull request and issue with the result and the log path;
+   - comment on each pull request and issue with the result and the log path. On the pull request, start with `Robot check, YYYY-MM-DD: passed` or `failed`, so `python scripts/dev.py flow` can count it;
    - tick the robot-check box when a check passes;
    - write the result under "Robot test" in the changelog entry of each unit the pull request changes (decision 0012);
    - mark the pull request ready for review only when every check passed.

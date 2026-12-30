@@ -12,7 +12,8 @@ Use `gh api` and `git` for the last 7 days.
 - **The product first:**
   - what the robot can do now that it couldn't a week ago, and what's left in the current increment (`python scripts/dev.py trace --increment N`);
   - the UNO's flash and free RAM on `main` against T8, how much they grew, and whether the rest of the increment still fits. Take the figures from CI's firmware build;
-  - days since the last robot test, and what waits for one.
+  - days since the last robot test, and what waits for one;
+  - whether robot time is still the bottleneck: run `python scripts/dev.py flow`, and compare robot work with everything else.
 - **Direction:** work that doesn't serve the current stage, and stage goals nobody is working on.
 - **Loose ends:**
   - a robot-behaviour pull request merged without its robot check;
@@ -30,7 +31,7 @@ Use `gh api` and `git` for the last 7 days.
 
 ## Report
 Write in plain English in the maintainer's Claude Doc "open-conqueror: estado del proyecto" (https://claude.ai/artifact/E9ZhHmofn3eX9ioJcswSUb), through the Claude Docs connector. Read the connector's guide first. Add one new tab named "Week YYYY-MM-DD", **at most one page**:
-1. **Where the robot stands:** two or three sentences, with flash and RAM.
+1. **Where the robot stands:** two or three sentences, with flash and RAM. Then at most three lines from `dev.py flow`: how long robot work and everything else took from opening to merging, how many wait for the robot and how many failed there, and one sentence that answers whether robot time is still the bottleneck. Say when there's too little to tell.
 2. **The biggest risk to the next step,** and what to do about it.
 3. **What needs you:** at most three things, most important first. For every pull request or issue, say in plain words what it's for and why it's still open. Never give only a number.
 4. **What went wrong this week,** only if something did, with at most one proposed change to how the agents work.
