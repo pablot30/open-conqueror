@@ -58,9 +58,9 @@ def output(args: argparse.Namespace, data: dict[str, Any], text: str) -> int:
     return 0 if data.get("ok", True) else 1
 
 
-def connect(args: argparse.Namespace) -> Robot:
+def connect(args: argparse.Namespace, log_path: Path | None = None) -> Robot:
     """Connects, and says if the robot speaks another protocol."""
-    robot = Robot(choose_port(args.port))
+    robot = Robot(choose_port(args.port), log_path)
     try:
         robot.wait_until_ready()
     except PortError:
@@ -504,12 +504,19 @@ def printable(value: object) -> str:
 def cmd_replay(args: argparse.Namespace) -> int:
     from . import replay
 
+    if args.other and args.csv:
+        raise ValueError("--csv takes one recording: export each run by itself")
     root = repo_root()
     try:
         source = (Path(args.recording) if args.recording
-                  else replay.latest_run((root / "build" / "robot-tests").glob("*")))
+                  else replay.latest_run([*(root / "build" / "robot-tests").glob("*"),
+                                          *(root / "build" / "live").glob("*")]))
         run = replay.load(source)
-        out = Path(args.out) if args.out else root / "build" / "replay" / f"{run['run']}.html"
+        name = run["run"]
+        if args.other:
+            run = replay.compare(run, replay.load(Path(args.other)))
+            name = f"{name}-and-{run['other']}"
+        out = Path(args.out) if args.out else root / "build" / "replay" / f"{name}.html"
         out.parent.mkdir(parents=True, exist_ok=True)
         out.write_text(replay.page(run), encoding="utf-8")
         tables = replay.write_csv(run, Path(args.csv)) if args.csv else []
@@ -520,10 +527,72 @@ def cmd_replay(args: argparse.Namespace) -> int:
     data = {"ok": True, "page": out.as_posix(), "csv": [p.as_posix() for p in tables],
             "recordings": [{key: item[key] for key in ("name", "duration", "messages", "skipped", "unknown")}
                            for item in run["recordings"]]}
+    if args.other:
+        data["compared_with"] = run["other"]
+        data["only_in_one"] = run["only"]
+        for shown, item in zip(data["recordings"], run["recordings"]):
+            shown["other"] = {key: item["other"][key] for key in ("name", "duration", "messages", "skipped", "unknown")}
+    left_out = [name for names in run.get("only", []) for name in names]
     text = "\n".join([f"{printable(r['name']):<22} {r['duration']:>7} s  {r['messages']} messages"
                       + (f", {r['skipped']} unreadable lines left out" if r["skipped"] else "")
-                      for r in data["recordings"]] + [f"Page: {printable(out)}"] + [f"CSV: {printable(p)}" for p in tables])
+                      for r in data["recordings"]]
+                     + ([f"Only in one of the runs, so left out: {printable(', '.join(left_out))}"] if left_out else [])
+                     + [f"Page: {printable(out)}"] + [f"CSV: {printable(p)}" for p in tables])
     return output(args, data, text)
+
+
+def cmd_live(args: argparse.Namespace) -> int:
+    from . import live
+
+    if args.seconds is not None and args.seconds <= 0:
+        raise ValueError("--seconds must be above 0")
+    root = repo_root()
+    robot: Robot | None = None
+    log: Path | None = None
+    full = False
+    if args.follow is None:
+        port = choose_port(args.port)  # fails before anything is written
+        log = root / "build" / "live" / datetime.now().strftime("%Y%m%d-%H%M%S") / "logs" / "live.jsonl"
+        log.parent.mkdir(parents=True, exist_ok=True)
+        args.port = port
+        try:
+            robot = connect(args, log)
+        except (PortError, ValueError):
+            # Nothing came from the robot: leave no empty run for `conq replay` to find.
+            if not log.is_file() or b'"rx"' not in log.read_bytes():
+                log.unlink(missing_ok=True)
+                log.parent.rmdir()
+                log.parent.parent.rmdir()
+            raise
+        source = live.Feed(lambda: log)
+    else:
+        folder = Path(args.follow) if args.follow else root / "build" / "robot-tests"
+        if args.follow and not folder.exists():
+            raise ValueError(f"nothing to follow at {printable(folder)}")
+        source = live.Feed(lambda: live.newest_log(folder))
+    try:
+        with live.Server(source) as server:
+            print(f"Live view: {server.url}  (Ctrl+C ends it)", file=sys.stderr, flush=True)
+            if not args.json and not args.no_open:
+                webbrowser.open(server.url)
+            end = time.monotonic() + args.seconds if args.seconds is not None else None
+            try:
+                while end is None or time.monotonic() < end:
+                    if robot is not None and source.full:
+                        full = True
+                        break
+                    time.sleep(0.1)
+            except KeyboardInterrupt:
+                pass
+            messages = source.messages
+    finally:
+        if robot is not None:
+            robot.close()  # sends a stop, as every command does
+    data = {"ok": messages > 0, "messages": messages, "recording": log.as_posix() if log else None, "full": full,
+            "link": robot.link_summary() if robot else None}
+    text = f"{messages} messages." + ("\nIt ended because the recording was full. Start it again to go on." if full else "")
+    text += (f"\nRecording: {printable(log)}\nReplay it with: conq replay" if log else "")
+    return output(args, data, text + (link_note(robot) if robot else ""))
 
 
 def archive_folder() -> str:
@@ -652,11 +721,23 @@ def build_parser() -> argparse.ArgumentParser:
                    help="confirm the tracks are clear for tests that move the robot")
     p.add_argument("--log-dir", help="where to write logs and the report (default build/robot-tests/<time>)")
     p.set_defaults(func=cmd_test)
+    p = sub.add_parser("live", parents=[common], help="watch the robot's telemetry live in the browser",
+                       description="Shows the robot's telemetry as it arrives, on the same page as `conq replay`, "
+                                   "and records it in build/live/. It sends the robot no command except a stop "
+                                   "when it ends. Only this computer can open the page.")
+    p.add_argument("--follow", nargs="?", const="", metavar="PATH",
+                   help="don't connect to the robot: show a recording that another conq is writing, a .jsonl log or "
+                        "a folder's newest one (default: the test runs in build/robot-tests/)")
+    p.add_argument("--seconds", type=float, help="end after this long (default: Ctrl+C ends it)")
+    p.add_argument("--no-open", action="store_true", help="print the page's address without opening it")
+    p.set_defaults(func=cmd_live)
     p = sub.add_parser("replay", help="replay a recording in the browser, with every signal on one timeline",
                        description="Makes one web page from a recording and opens it. It needs no robot, "
                                    "internet or server.")
     p.add_argument("recording", nargs="?",
                    help="a .jsonl log, or a run folder that `conq test` wrote (default: the latest run)")
+    p.add_argument("other", nargs="?",
+                   help="a second one, to compare with the first on the same charts")
     p.add_argument("--out", metavar="FILE", help="where to write the page (default build/replay/<run>.html)")
     p.add_argument("--csv", metavar="FOLDER", help="also write the signals as CSV files, for other tools")
     p.add_argument("--no-open", action="store_true", help="write the page without opening it")
