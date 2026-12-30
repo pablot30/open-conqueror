@@ -29,6 +29,11 @@ class BoardError(PortError):
     """The camera board didn't answer as it should."""
 
 
+def printable(text: str) -> str:
+    """Text from the board, with control characters shown as escapes, so none reaches a terminal."""
+    return "".join(c if c.isprintable() else c.encode("unicode_escape").decode("ascii") for c in text)
+
+
 def choose_board_port(requested: str | None) -> str:
     if requested:
         return requested
@@ -78,7 +83,7 @@ class CameraBoard:
         return data
 
     def ask(self, letter: str, timeout: float = 3.0) -> list[str]:
-        """Sends one request and returns its answer's fields. Skips other bytes."""
+        """Sends one request and returns its answer's fields, with control characters escaped. Skips other bytes."""
         self._port.reset_input_buffer()
         self._port.write(f"{{{letter}}}".encode())
         deadline = time.monotonic() + timeout
@@ -88,7 +93,7 @@ class CameraBoard:
             if byte == b"{":
                 body = b""
             elif byte == b"}" and body is not None:
-                fields = body.decode("ascii", "replace").split(",")
+                fields = printable(body.decode("ascii", "replace")).split(",")
                 if fields[0] == letter:
                     return fields[1:]
                 if fields[0] == "E":

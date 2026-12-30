@@ -61,6 +61,25 @@ class BoardTests(unittest.TestCase):
         self.assertEqual(info.to_dict()["sensor"], "OV3660")
         self.assertIn("8 MB of PSRAM", info.describe())
 
+    def test_control_characters_never_reach_the_terminal(self) -> None:
+        fake = FakeBoard()
+        write = fake.write
+
+        def hostile_version(data: bytes) -> None:
+            if data == b"{V}":
+                fake.out += b"{V,0.1\x1b[2J,abc\x07\x7f1234,1}\n"
+            else:
+                write(data)
+
+        fake.write = hostile_version
+        out = io.StringIO()
+        with tempfile.TemporaryDirectory() as folder, mock.patch("conq.cli.serial.Serial", return_value=fake), \
+                contextlib.redirect_stdout(out):
+            cli.main(["photo", "--port", "X", "--out", str(Path(folder) / "p.jpg")])
+        text = out.getvalue()
+        self.assertFalse(any(not c.isprintable() and c != "\n" for c in text), repr(text))
+        self.assertIn("0.1\\x1b[2J (abc\\x07\\x7f1234)", text)
+
     def test_photo_arrives_whole(self) -> None:
         self.assertEqual(board.CameraBoard(FakeBoard()).photo(), JPEG)
 
