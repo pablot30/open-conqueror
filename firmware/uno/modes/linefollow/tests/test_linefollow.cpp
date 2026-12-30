@@ -383,6 +383,138 @@ void rejectsBadRequests() {
   CHECK(!mode.active());
 }
 
+void aRobotHeldInACurveStops() {  // S7: not only while it looks for the line
+  World world;
+  world.start();
+  CHECK(world.runTo(LinePhase::kFollow));
+  while ((world.tank.headingRad < 1.0) && (world.nowMs < 60000U)) {
+    world.frame();
+  }
+  CHECK(world.mode.phase() == LinePhase::kFollow);
+  world.tank.held = true;
+  world.run(10.0);  // 8.3 s today: gentle curves build up power slowly
+  CHECK(world.result == LineResult::kStuck && world.stopped());
+}
+
+void aSpinThatNeverArrivesStops() {  // S1, F6: a gyro whose heading stands still
+  LineFollower mode;
+  oc::SafetySupervisor safety;
+  uint32_t nowMs = 0U;
+  safety.drive(0, 0, nowMs);
+  mode.startLocal(35U, nowMs);
+  LineResult result = LineResult::kNone;
+  while ((result == LineResult::kNone) && (nowMs < 30000U)) {
+    nowMs += 10U;
+    const LineStep step = mode.update({nowMs, safety.state() == oc::DriveState::kDriving, 0U,
+                                       oc::config::kLineSpinRateCdps, SignalStatus::kValid, {{200U, 800U, 200U}}});
+    if (step.drive) {
+      safety.drive(step.left, step.right, step.commandMs);
+    }
+    if (step.stop) {
+      safety.stop();
+    }
+    result = step.result;
+  }
+  CHECK(result == LineResult::kTimedOut);
+  CHECK(nowMs < 12000U);  // 1 s of waiting and 10 s of turning
+  CHECK(safety.state() == oc::DriveState::kStopped);
+}
+
+// Takes the line away whenever the robot follows it, and gives it back while
+// it searches. Returns how many searches it took to give up.
+int searchesUntilItGivesUp(World& world) {
+  world.searches = 0;
+  for (int i = 0; (i < 6000) && (world.result == LineResult::kNone); ++i) {
+    world.track.kind = (world.mode.phase() == LinePhase::kFollow) ? Track::kBlank : Track::kOval;
+    world.frame();
+  }
+  CHECK(world.result == LineResult::kLost && world.stopped());
+  world.track.kind = Track::kOval;
+  return world.searches;
+}
+
+void doesNotSearchForever() {  // S1, F6: a line it finds and loses again and again
+  World world;
+  world.start();
+  CHECK(world.runTo(LinePhase::kFollow));
+  CHECK(searchesUntilItGivesUp(world) == oc::config::kLineMaxSearches);
+}
+
+void aSecondRunForgetsTheFirst() {  // S6, F6
+  World world;
+  world.start();
+  CHECK(world.runTo(LinePhase::kFollow));
+  CHECK(searchesUntilItGivesUp(world) == oc::config::kLineMaxSearches);
+
+  // Put back on the line, on a lighter table, turned another way.
+  world.tank = Tank();
+  world.tank.headingRad = 0.1;
+  world.track.floorRaw = 470.0;
+  world.track.lineRaw = 900.0;
+  world.result = LineResult::kNone;
+  world.mode.cancel();  // the neutral that comes before every run lets its id start again
+  world.start();
+  for (int i = 0; i < 95; ++i) {
+    world.frame();
+    CHECK(world.stopped());  // it stands still first again
+  }
+  CHECK(world.runTo(LinePhase::kFollow));
+  CHECK(world.calibrations == 2);
+  CHECK(world.mode.calibration().floor[0] > 400U);  // learned on this floor
+  CHECK(searchesUntilItGivesUp(world) == oc::config::kLineMaxSearches);
+}
+
+void severalCrossingsAreNotNoFloor() {  // S8, in this mode: short dark spells don't add up
+  World world;
+  world.start();
+  CHECK(world.runTo(LinePhase::kFollow));
+  world.run(3.0);
+  for (int i = 0; i < 4; ++i) {
+    world.track.kind = Track::kLifted;
+    world.run(0.15);
+    world.track.kind = Track::kOval;
+    world.run(1.0);
+  }
+  CHECK(world.result == LineResult::kNone && world.mode.phase() == LinePhase::kFollow);
+}
+
+void missedGyroReadsNowAndThenDontAddUp() {  // A5
+  World world;
+  world.start();
+  CHECK(world.runTo(LinePhase::kFollow));
+  for (int i = 0; i < 3 * oc::config::kLineSubstituteFrames; ++i) {  // every other read fails
+    world.gyro = (i % 2 == 0) ? SignalStatus::kSubstitute : SignalStatus::kValid;
+    world.frame();
+  }
+  CHECK(world.result == LineResult::kNone);
+}
+
+void aRunFromTheComputerExpiresEvenAfterOneFromTheRemote() {  // S3, F10
+  World world;
+  world.resend = false;
+  world.safety.drive(0, 0, world.nowMs);
+  world.mode.startLocal(oc::config::kLineDefaultSpeedPercent, world.nowMs);
+  world.run(2.0);
+  world.safety.stop();
+  world.run(0.1);
+  CHECK(world.result == LineResult::kStopped);
+  world.result = LineResult::kNone;
+  world.start();  // now the computer starts one, and goes quiet at once
+  world.run(0.29);
+  CHECK(world.result == LineResult::kNone);
+  world.run(0.05);
+  CHECK(world.result == LineResult::kStopped && world.stopped());
+}
+
+void aGyroThatStaysOnItsSubstituteStopsTheRun() {  // A5
+  World world;
+  world.start();
+  CHECK(world.runTo(LinePhase::kFollow));
+  world.gyro = SignalStatus::kSubstitute;
+  world.run(0.25);  // it lasts 0.2 s
+  CHECK(world.result == LineResult::kNoGyro && world.stopped());
+}
+
 }  // namespace
 
 void runUnitTests() {
@@ -402,4 +534,12 @@ void runUnitTests() {
   aHeldRobotStops();
   anotherCommandTakesOver();
   rejectsBadRequests();
+  aRobotHeldInACurveStops();
+  aSpinThatNeverArrivesStops();
+  doesNotSearchForever();
+  aSecondRunForgetsTheFirst();
+  severalCrossingsAreNotNoFloor();
+  missedGyroReadsNowAndThenDontAddUp();
+  aRunFromTheComputerExpiresEvenAfterOneFromTheRemote();
+  aGyroThatStaysOnItsSubstituteStopsTheRun();
 }
