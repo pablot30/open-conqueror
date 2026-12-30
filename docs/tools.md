@@ -107,6 +107,18 @@ Build and run the firmware's unit tests on the computer. **Needed since:** stage
 
 CI runs it on every pull request, so it doesn't need to be on your computer. Install it only to run `python scripts/dev.py lint` locally: `brew install cppcheck` on macOS, the distro's `cppcheck` package on Linux, or `winget install Cppcheck.Cppcheck` on Windows. Remove it the same way.
 
+### Doxygen, optional
+
+Builds the interface pages and checks the interface comments, with `python scripts/dev.py apidocs` ([interface comments](coding.md)). CI runs it on every pull request, so it doesn't need to be on your computer. **Needed since:** stage 2.
+
+| | macOS | Linux | Windows |
+|---|---|---|---|
+| Install | `brew install doxygen` | distro package, such as `doxygen` | `winget install DimitriVanHeesch.Doxygen` |
+| Update | `brew upgrade doxygen` | same as install method | `winget upgrade DimitriVanHeesch.Doxygen` |
+| Uninstall | `brew uninstall doxygen` | same as install method | `winget uninstall DimitriVanHeesch.Doxygen` |
+
+CI uses Ubuntu 24.04's package. The pages go to `build/apidocs/`, which git ignores; delete it to remove them. We haven't used the macOS or Windows commands yet.
+
 ## Connecting to the robot
 
 `conq` and the robot tests reach the robot in three ways, chosen with `--port` or `CONQ_PORT`. None needs anything installed beyond `conq`.
