@@ -16,6 +16,9 @@ const uint8_t kTiltCentreDeg = 90U;
 // F14: how fast the camera turns unless a move says otherwise, in degrees a
 // second. 0 means as fast as the servo can go. Chosen by feel on the robot.
 const uint16_t kServoDefaultSpeedDps = 100U;
+// Faster than this crosses the whole range in one frame, so it is a jump. It
+// also keeps the step inside 16 bits.
+const uint16_t kServoMaxSpeedDps = 18000U;
 // The frame rate the ramp counts in (work runs in 10 ms frames).
 const uint32_t kServoFramesPerSecond = 100U;
 // How long the servos get to settle after the last step before they're
@@ -26,7 +29,7 @@ const uint32_t kServoSettleFrames = 50U;  // 0.5 s
 // Moves the camera angles towards a target at a set speed, one step a frame,
 // and says when to write to the servos and when to release them.
 // Angles are tracked in hundredths of a degree, so any speed adds up exactly
-// and nothing drifts. The real position of an SG90 can't be read, so the
+// and nothing drifts. 180 degrees is 18000, which fits in 16 bits. The real position of an SG90 can't be read, so the
 // ramp starts from the centre and trusts its own count.
 class ServoRamp {
  public:
@@ -48,18 +51,18 @@ class ServoRamp {
   bool moving() const { return active_; }
 
  private:
-  static const int32_t kHundredths = 100;
-  static uint8_t toDegrees(int32_t hundredths) {
-    return static_cast<uint8_t>((hundredths + (kHundredths / 2)) / kHundredths);
+  static const int16_t kHundredths = 100;
+  static uint8_t toDegrees(int16_t hundredths) {
+    return static_cast<uint8_t>(static_cast<uint16_t>(hundredths + (kHundredths / 2)) / static_cast<uint16_t>(kHundredths));
   }
-  static int32_t towards(int32_t from, int32_t to, int32_t step);
+  static int16_t towards(int16_t from, int16_t to, int16_t step);
 
-  int32_t pan_ = static_cast<int32_t>(config::kPanCentreDeg) * kHundredths;
-  int32_t tilt_ = static_cast<int32_t>(config::kTiltCentreDeg) * kHundredths;
-  int32_t panTarget_ = pan_;
-  int32_t tiltTarget_ = tilt_;
-  int32_t step_ = 0;  // hundredths of a degree a frame
-  uint32_t reachedFrame_ = 0U;
+  int16_t pan_ = static_cast<int16_t>(config::kPanCentreDeg) * kHundredths;
+  int16_t tilt_ = static_cast<int16_t>(config::kTiltCentreDeg) * kHundredths;
+  int16_t panTarget_ = pan_;
+  int16_t tiltTarget_ = tilt_;
+  int16_t step_ = 0;  // hundredths of a degree a frame
+  uint16_t reachedFrame_ = 0U;
   bool active_ = false;
   bool needWrite_ = false;  // write once even if already at the target
   bool settling_ = false;
