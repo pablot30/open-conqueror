@@ -12,7 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import apidocs  # noqa: E402
 
-PARAM_A = ("<parameterlist kind=\"param\"><parameteritem><parameternamelist><parametername>a</parametername>"
+PARAM_A = ("<parameterlist kind=\"param\"><parameteritem><parameternamelist><parametername direction=\"in\">a</parametername>"
            "</parameternamelist><parameterdescription><para>A number.</para></parameterdescription>"
            "</parameteritem></parameterlist>")
 RETURN = "<simplesect kind=\"return\"><para>The result.</para></simplesect>"
@@ -62,11 +62,22 @@ class XmlTests(unittest.TestCase):
         problems = self.problems(compound(function("add", "<para>Adds.</para>", PARAM_A)))
         self.assertEqual(problems, ["unit/src/x.h:7: oc::Thing::add: no @return"])
 
-    def test_void_functions_need_no_return(self) -> None:
-        for returns in ("void", "static void", "", "inline void"):
+    def test_void_functions_need_a_return_too(self) -> None:
+        for returns in ("void", "static void", "inline void"):
             with self.subTest(returns=returns):
                 member = function("set", "<para>Sets.</para>", PARAM_A, returns=returns)
+                self.assertEqual(self.problems(compound(member)), ["unit/src/x.h:7: oc::Thing::set: no @return"])
+
+    def test_constructors_need_no_return(self) -> None:
+        for returns in ("", "explicit"):
+            with self.subTest(returns=returns):
+                member = function("Thing", "<para>Makes one.</para>", PARAM_A, returns=returns)
                 self.assertEqual(self.problems(compound(member)), [])
+
+    def test_a_param_without_its_direction_fails(self) -> None:
+        details = PARAM_A.replace(' direction="in"', "") + RETURN
+        problems = self.problems(compound(function("add", "<para>Adds.</para>", details)))
+        self.assertEqual(problems, ["unit/src/x.h:7: oc::Thing::add: @param a doesn't say [in], [out] or [in,out]"])
 
     def test_an_undocumented_type_fails(self) -> None:
         problems = self.problems(compound("", brief=""))
@@ -92,30 +103,65 @@ class XmlTests(unittest.TestCase):
         self.assertEqual(self.problems(compound(private + in_source)), [])
 
 
+class StyleTests(unittest.TestCase):
+    def problems(self, text: str) -> list:
+        folder = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
+        header = folder / "x.h"
+        header.write_text(text, encoding="utf-8")
+        return apidocs.style_problems(header, "x.h")
+
+    def test_blocks_and_plain_comments_pass(self) -> None:
+        self.assertEqual(self.problems("/**\n * A.\n *\n * @req S1\n */\nint a;  /**< B. */\n"
+                                       "/** C. */\nint c;  // a plain note\n"), [])
+
+    def test_other_doxygen_styles_fail(self) -> None:
+        for line in ("/// A.", "  //! A.", "int a;  ///< A.", "int a;  //!< A.", "/*! A. */"):
+            with self.subTest(line=line):
+                self.assertEqual(self.problems(f"int b;\n{line}\n"), ["x.h:2: not a /** ... */ comment"])
+
+    def test_a_block_line_without_its_asterisk_fails(self) -> None:
+        self.assertEqual(self.problems("/**\n * A.\n   More.\n */\n"),
+                         ["x.h:3: a comment line without its leading *"])
+
+
 DOXYGEN = shutil.which("doxygen")
 
-GOOD = """/// @file
-/// A header that follows the form.
+GOOD = """/**
+ * @file
+ * A header that follows the form.
+ */
 #ifndef GOOD_H
 #define GOOD_H
 namespace oc {
-/// The largest step, in mm.
+/**
+ * The largest step, in mm.
+ */
 const int kMaxStepMm = 10;
-/// Adds two numbers.
-/// @param a  First, 0 to 10.
-/// @param b  Second, 0 to 10.
-/// @return The sum, 0 to 20.
-/// @pre Call it after setup.
-/// @req S1, S3
-/// @timing Call it every 10 ms frame.
+/**
+ * Adds two numbers.
+ * @param[in] a  First, 0 to 10.
+ * @param[in] b  Second, 0 to 10.
+ * @return The sum, 0 to 20.
+ * @pre Call it after setup.
+ * @req S1, S3
+ * @timing Call it every 10 ms frame.
+ */
 int add(int a, int b);
-/// A counter.
+/**
+ * A counter.
+ */
 class Counter {
  public:
-  /// Counts one more.
+  /**
+   * Counts one more.
+   * @return Nothing.
+   */
   void tick();
-  /// How many so far.
-  /// @return The count.
+  /**
+   * How many so far.
+   * @return The count.
+   */
   int count() const { return count_; }
  private:
   int count_ = 0;
@@ -127,15 +173,21 @@ class Counter {
 BAD = """#ifndef BAD_H
 #define BAD_H
 namespace oc {
-/// @param a  A number.
-/// @return Its double.
+/**
+ * @param[in] a  A number.
+ * @return Its double.
+ */
 int noPurpose(int a);
-/// Adds two numbers.
-/// @param a  First.
-/// @return The sum.
+/**
+ * Adds two numbers.
+ * @param[in] a  First.
+ * @return The sum.
+ */
 int noParam(int a, int b);
-/// Doubles a number.
-/// @param a  A number.
+/**
+ * Doubles a number.
+ * @param[in] a  A number.
+ */
 int noReturn(int a);
 int undocumented(int a);
 }  // namespace oc
@@ -174,7 +226,7 @@ class DoxygenTests(unittest.TestCase):
         self.assertIn("oc::undocumented: no purpose", text)
 
     def test_a_doxygen_warning_fails(self) -> None:
-        result = self.run_on(good=GOOD.replace("@param b", "@param c"))
+        result = self.run_on(good=GOOD.replace("@param[in] b", "@param[in] c"))
         self.assertFalse(result["ok"])
         # Doxygen's own warning, besides this script's "no @param for b".
         self.assertTrue(any("'c'" in p for p in result["problems"]), result["problems"])

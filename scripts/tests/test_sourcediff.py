@@ -1,5 +1,5 @@
 """Unit tests for scripts/sourcediff.py and the unit version check in dev.py
-(decisions 0012 and 0016): a change to comments alone needs no new version,
+(decisions 0012 and 0019): a change to comments alone needs no new version,
 a change to code does."""
 
 import shutil

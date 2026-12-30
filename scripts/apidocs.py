@@ -3,12 +3,14 @@ follow the form in docs/coding.md (decision 0019).
 
 Used by `python scripts/dev.py apidocs`. Doxygen reads the listed units'
 headers and writes HTML for people and XML for this script. The run fails on
-any Doxygen warning, and on any public declaration without a purpose, or a
-function without an @param for each input or an @return for its result.
+any Doxygen warning but one, on any public declaration without a purpose, on a
+function without an @return or an @param with its direction for each
+parameter, and on comments that aren't /** ... */ blocks.
 """
 
 from __future__ import annotations
 
+import re
 import shutil
 import subprocess
 import xml.etree.ElementTree as ElementTree
@@ -25,6 +27,10 @@ QUALIFIERS = {"static", "inline", "constexpr", "virtual", "explicit", "extern", 
 NOT_PURPOSE = {"parameterlist", "simplesect", "title"}
 # Members the form doesn't cover: friends, and include guards and other macros.
 SKIPPED_KINDS = {"friend", "define"}
+# Doxygen's other comment styles: ///, //!, and /*! blocks.
+OTHER_STYLE = re.compile(r"^\s*//[/!]|//[/!]<|/\*!")
+# The form asks for an @return on void functions too, which Doxygen warns about.
+VOID_RETURN = re.compile(r"found documented return type for \S+ that does not return anything")
 
 SETTINGS = {
     "PROJECT_NAME": '"open-conqueror"',
@@ -100,26 +106,44 @@ def in_headers(element: ElementTree.Element) -> bool:
     return location is not None and location.get("file", "").lower().endswith(HEADER_SUFFIXES)
 
 
-def returns_something(member: ElementTree.Element) -> bool:
-    words = [w for w in text_of(member.find("type")).split() if w not in QUALIFIERS]
-    return bool(words) and words != ["void"]
+def style_problems(header: Path, name: str) -> list[str]:
+    """Interface comments that aren't /** ... */ blocks with a * on each line."""
+    problems = []
+    in_block = False
+    for number, line in enumerate(header.read_text(encoding="utf-8").splitlines(), start=1):
+        if in_block:
+            if not line.lstrip().startswith("*"):
+                problems.append(f"{name}:{number}: a comment line without its leading *")
+            in_block = "*/" not in line
+        elif OTHER_STYLE.search(line):
+            problems.append(f"{name}:{number}: not a /** ... */ comment")
+        elif "/**" in line:
+            in_block = "*/" not in line.partition("/**")[2]
+    return problems
+
+
+def has_return_type(member: ElementTree.Element) -> bool:
+    """True for every function but constructors and destructors, void ones included."""
+    return any(w not in QUALIFIERS for w in text_of(member.find("type")).split())
 
 
 def function_problems(member: ElementTree.Element, name: str) -> list[str]:
     details = member.find("detaileddescription")
-    documented = set()
+    documented: dict[str, str | None] = {}
     has_return = False
     if details is not None:
         for parameters in details.iter("parameterlist"):
             if parameters.get("kind") == "param":
-                documented |= {text_of(n) for n in parameters.iter("parametername")}
+                documented.update({text_of(n): n.get("direction") for n in parameters.iter("parametername")})
         has_return = any(s.get("kind") == "return" for s in details.iter("simplesect"))
     problems = []
     for param in member.findall("param"):
         declname = param.findtext("declname")
         if declname and declname not in documented:
             problems.append(f"{where(member)}: {name}: no @param for {declname}")
-    if returns_something(member) and not has_return:
+        elif declname and documented[declname] is None:
+            problems.append(f"{where(member)}: {name}: @param {declname} doesn't say [in], [out] or [in,out]")
+    if has_return_type(member) and not has_return:
         problems.append(f"{where(member)}: {name}: no @return")
     return problems
 
@@ -194,7 +218,10 @@ def check(headers: list[Path], out: Path, strip: Path, doxygen: str | None = Non
     warnings_file = out / "warnings.txt"
     warnings = warnings_file.read_text(encoding="utf-8", errors="replace") if warnings_file.exists() else ""
     # Doxygen may repeat a warning; each counts once.
-    result["problems"] += list(dict.fromkeys(line.strip() for line in warnings.splitlines() if line.strip()))
+    result["problems"] += list(dict.fromkeys(line.strip() for line in warnings.splitlines()
+                                             if line.strip() and not VOID_RETURN.search(line)))
+    for header, name in zip(headers, names):
+        result["problems"] += style_problems(header, name)
     if proc.returncode != 0:
         result["problems"].append(f"doxygen failed: {(proc.stderr or proc.stdout).strip()[-500:]}")
         return result

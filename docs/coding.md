@@ -4,26 +4,36 @@ How a unit's header describes what each function does, so a person diagnosing a 
 
 ## The form
 
-Doxygen `///` comments in the header, just before each public declaration:
+Doxygen `/** ... */` blocks in the header, just before each public declaration, with a `*` at the start of each line. The second asterisk in `/**` matters: Doxygen ignores a plain `/*`.
 
 | Part | When |
 |---|---|
 | Purpose, in one line | Always |
-| `@param`, with unit and range | Always, if it has inputs |
-| `@return`, with unit and range | Always, if it returns something |
+| `@param[in]`, `@param[out]` or `@param[in,out]`, with unit and range | Always, one for each parameter |
+| `@return`, with unit and range | Always. For a `void` function, "Nothing.", and what the caller can't tell from that, where it matters. Constructors have none |
 | `@req`, the requirement IDs | When the function directly implements a requirement |
 | `@pre`, what must already be true | Only if there's a condition the caller must know |
 | `@timing` | Only if it's unusual: it takes noticeably long, or must be called at a fixed rate |
 
-Types, their members and constants get a one-line `///` comment, with the unit where there is one. A member or enum value can take it after the declaration instead, as `///<`. More explanation, such as why something exists, goes after the purpose, separated by an empty `///` line.
+Types, their members and constants get a short `/** ... */` comment, with the unit where there is one. A member or enum value can take it after the declaration instead, as `/**< ... */`. More explanation, such as why something exists, goes after the purpose. An empty ` *` line separates the purpose, the explanation and each kind of tag.
 
 ```cpp
-/// Asks the robot to drive. The safety supervisor decides if it does.
-/// @param leftPercent   Left track, -100 to 100 %. Negative is backward.
-/// @param rightPercent  Right track, same range.
-/// @param nowMs         Current time, in ms since power-on.
-/// @pre After a stop, send a neutral command (0, 0) first, or this is ignored.
-/// @req F4, S1, S3, S5
+/**
+ * Asks the robot to drive. The supervisor decides if it does.
+ *
+ * @param[in] leftPercent   Left track, -100 to 100 % of the allowed maximum.
+ *                          Negative is backward.
+ * @param[in] rightPercent  Right track, same range.
+ * @param[in] nowMs         Current time, in ms since power-on. It may wrap around.
+ *
+ * @return Nothing. The caller isn't told if the command is ignored.
+ *
+ * @pre After power-on or a stop, send a neutral command (0, 0) first, or
+ *      this is ignored.
+ * @pre Both sides are within -100 to 100: the supervisor doesn't clamp them.
+ *
+ * @req F4, S1, S3, S5
+ */
 void drive(int8_t leftPercent, int8_t rightPercent, uint32_t nowMs);
 ```
 
@@ -35,7 +45,7 @@ Take units, ranges and requirement IDs from the code, the unit's README and [req
 python scripts/dev.py apidocs [--json]
 ```
 
-It runs Doxygen on the listed units' headers and writes pages to `build/apidocs/html/index.html`. CI keeps them for 14 days as the artifact `apidocs-<commit>` of each run, so they can be read without installing Doxygen. It fails on any Doxygen warning, and on any public declaration without a purpose, a function without an `@param` for each input, or one without an `@return` for its result. CI runs it in the firmware job. To install Doxygen, see [tools](tools.md#doxygen-optional).
+It runs Doxygen on the listed units' headers and writes pages to `build/apidocs/html/index.html`. CI keeps them for 14 days as the artifact `apidocs-<commit>` of each run, so they can be read without installing Doxygen. It fails on any public declaration without a purpose, a function without an `@return` or without an `@param` and its direction for each parameter, a comment in another style, such as `///`, and any Doxygen warning. The one warning it ignores is about an `@return` on a `void` function, which this form asks for. CI runs it in the firmware job. To install Doxygen, see [tools](tools.md#doxygen-optional).
 
 No tool can tell whether a comment is true, or whether an `@pre` is missing: the reviewer checks those (`AGENTS.md`, "Code Review Rules").
 
