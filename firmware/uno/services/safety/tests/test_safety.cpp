@@ -56,6 +56,40 @@ void stopBrakes() {  // F4, S1
   CHECK(output.right == 0);
 }
 
+void aCommandForOneTrackIsNotANeutral() {  // S1, S5
+  const int8_t oneTrack[][2] = {{50, 0}, {0, 50}, {-50, 0}, {0, -50}};
+  for (const auto& command : oneTrack) {
+    SafetySupervisor fresh;  // since power-on
+    fresh.drive(command[0], command[1], 0U);
+    MotorOutput output = fresh.update(10U, 255U, true);
+    CHECK(output.left == 0 && output.right == 0 && !output.enabled);
+    SafetySupervisor stopped = armedAt(0U);
+    stopped.stop();
+    stopped.drive(command[0], command[1], 10U);
+    output = stopped.update(20U, 255U, true);
+    CHECK(output.left == 0 && output.right == 0);
+  }
+}
+
+void trimIsLimitedToTheOtherSideToo() {  // S10
+  SafetySupervisor drive = armedAt(0U);
+  drive.drive(50, 50, 0U);
+  drive.setTrim(-500);  // asks for 50%
+  const MotorOutput output = drive.update(10U, 200U, true);
+  CHECK(output.left == 100 + 12 && output.right == 100 - 12);  // 6% at most
+}
+
+void aStopForgetsTheTrim() {  // S1, F1
+  SafetySupervisor drive = armedAt(0U);
+  drive.drive(50, 50, 0U);
+  drive.setTrim(40);
+  drive.stop();
+  drive.drive(0, 0, 10U);
+  drive.drive(50, 50, 20U);
+  const MotorOutput output = drive.update(30U, 200U, true);
+  CHECK(output.left == 100 && output.right == 100);  // the last run's correction is gone
+}
+
 void linkTimeoutStops() {  // S3
   SafetySupervisor drive = armedAt(1000U);
   drive.drive(50, 50, 1000U);
@@ -228,6 +262,9 @@ void runUnitTests() {
   startsInStandby();
   stopBeforeDriveStaysInStandby();
   drivesScaledToLimit();
+  aCommandForOneTrackIsNotANeutral();
+  trimIsLimitedToTheOtherSideToo();
+  aStopForgetsTheTrim();
   limitNeverExceeds255();
   stopBrakes();
   linkTimeoutStops();

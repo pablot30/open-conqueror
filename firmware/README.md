@@ -4,11 +4,12 @@ Our firmware for the robot's UNO, in stage 2, as it passed increment 2 ([roadmap
 
 ## Layout
 
-The firmware is built from self-contained **units**, grouped in the four layers of the [architecture](../docs/architecture.md) (A2 and A4). Each unit has a README, a version in `library.properties`, its code in `src/` and its unit tests in `tests/`.
+The firmware is built from self-contained **units**, grouped in the four layers of the [architecture](../docs/architecture.md) (A2 and A4). Each unit has a README, a version in `library.properties`, a `CHANGELOG.md` with every version's reason and robot test, its code in `src/` and its unit tests in `tests/`.
 
 | Folder | Contents |
 |---|---|
 | `uno/uno.ino` | Connects the units. No logic of its own beyond that |
+| `uno/tests/` | [Tests of the whole firmware](uno/tests/README.md), on a computer with simulated hardware: every kind of stop, for everything that can move the robot |
 | `uno/services/` | `safety` (the only code that decides what the motors do), `motion` (heading hold, and moves by angle and time), `battery`, `link` (the protocol), `scheduler` (the 10 ms frame), `diagnostics` (monitors, events, signal status) |
 | `uno/devices/` | `button` (MODE button debouncing), `gyro` (turn rate and heading), `servos` (camera pan and tilt), `led` (the status LED), `ultrasonic` (distance, timed without blocking), `ir` (the remote: decoder, key table, arrow driving), `line` (the three line sensors and their calibration) |
 | `uno/hal/` | `board`: the motor driver, battery divider and MODE button pins. `pinchange`: the one pin-change interrupt that the ultrasonic echo and the IR receiver share. Device units keep their own hardware code in files ending in `_hw.cpp`, which only build for the board |
@@ -16,7 +17,7 @@ The firmware is built from self-contained **units**, grouped in the four layers 
 | `dongle/` | A second firmware, for the UNO R4 WiFi that links the computer to the robot over Wi-Fi. Parked since 2026-11-16, because it hangs. See its [README](dongle/README.md) |
 | `testing/` | The shared unit test harness, built with CMake on the host computer |
 
-`python scripts/dev.py units` lists the units and their versions. Unit tests name the requirements they check in a comment, as described in [testing](testing/README.md).
+`python scripts/dev.py units` lists the units and their versions, and warns about a version without a changelog entry. Unit tests name the requirements they check in a comment, as described in [testing](testing/README.md).
 
 ## Build, test and flash
 
@@ -25,7 +26,7 @@ Install the tools in [tools.md](../docs/tools.md) first. From the repo root, on 
 ```
 python scripts/dev.py setup          # once: the pinned Arduino cores and libraries
 python scripts/dev.py build          # add --json for a report agents can read
-python scripts/dev.py test           # all units; or test one: dev.py test safety
+python scripts/dev.py test           # everything; or one unit: dev.py test safety; or the whole firmware: dev.py test uno
 python scripts/dev.py upload         # finds the port if only one is connected
 ```
 
@@ -72,6 +73,15 @@ This is protocol version 14. Messages are short text inside braces, at 9600 baud
 | `{E,1}` | A message wasn't understood |
 
 **Link budget.** At 9600 baud the link carries about 960 bytes a second, and the robot's messages should use at most half, so the Wi-Fi bridge, which runs at the same speed, keeps headroom. Since protocol 8 the slow-changing fields (longest frame time, battery status) are in the once-a-second health message, telemetry's `ms` wraps at 65536, and the sensor message comes 4 times a second. The move result is at most 17 bytes, once a move. Typical use, from the message lengths seen on the robot: about 38%. With every field at its widest at once and two IR codes a second: about 51%, which needs a broken battery reading (5-digit millivolts) to happen; with a working one, about 48%. While tracking a line, the line messages (typically 23 bytes) replace half of telemetry and most sensor messages, which comes to about 47% (calculated, not measured). The message of a mode that drives by distance is at most 24 bytes, so it needs about the same.
+
+**Changing a message.** Other programs read these messages, and so do old recordings, so every change a computer could notice gets a new protocol version, in `uno.ino`, `host/src/conq/protocol.py` and above. That includes how often a message comes and what a number means.
+
+- **The next number goes to whoever merges first.** A pull request takes the base branch's number plus one. If another one merges before it, it moves up.
+- **Add, don't reuse.** New fields go at the end of a message, where older readers ignore them, and new meanings get new numbers. Telemetry is the exception: with one or two more fields it would look like protocols 1 to 7, so a new value goes in another message.
+- **`python scripts/dev.py protocol --base origin/main` checks it,** and so does CI: it fails if the messages differ from the base without a higher number, if `conq` has no name for a number the firmware sends, or if this page doesn't describe a message. [commands.txt](uno/services/link/tests/commands.txt) lists commands and what the firmware makes of them; a new command adds its examples there.
+- **It reads names, not meanings.** Renaming what fills a field counts as a change, and a value that changes inside a unit under the same name doesn't show. Unit tests and review cover that.
+
+`conq` says so when the robot speaks another version, and so does the replay page for a recording.
 
 ## How it runs
 

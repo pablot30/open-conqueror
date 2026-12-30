@@ -1,6 +1,7 @@
 #include <cstring>
 
 #include "check.h"
+#include "commands.h"
 #include "link.h"
 
 using oc::Command;
@@ -209,4 +210,5 @@ void runUnitTests() {
   parsesLineTracking();
   parsesModes();
   refusesOverflow();
+  runCommandExamples();
 }
