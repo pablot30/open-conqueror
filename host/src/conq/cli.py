@@ -218,7 +218,7 @@ def cmd_line(args: argparse.Namespace) -> int:
 
 
 def cmd_mode(args: argparse.Namespace) -> int:
-    """`conq avoid`: runs a mode that drives by distance, and says where the time went."""
+    """`conq avoid` and `conq follow`: runs a mode that drives by distance, and says where the time went."""
     protocol.mode_message(1, args.mode, args.speed)  # a bad speed fails before connecting
     if args.seconds <= 0:
         raise ValueError("the time to run must be above 0")
@@ -573,6 +573,12 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("seconds", type=float, help="how long, then it stops")
     p.add_argument("--speed", type=int, default=protocol.MODE_DEFAULT_SPEED, help="percent, 20 to 50 (default 40)")
     p.set_defaults(func=cmd_mode, mode=protocol.MODE_AVOID)
+    p = sub.add_parser("follow", parents=[common],
+                       help="keep about 20 cm from the object ahead, for a time")
+    p.add_argument("seconds", type=float, help="how long, then it stops")
+    p.add_argument("--speed", type=int, default=protocol.MODE_DEFAULT_SPEED,
+                   help="the fastest, in percent, 20 to 50 (default 40)")
+    p.set_defaults(func=cmd_mode, mode=protocol.MODE_FOLLOW)
     sub.add_parser("calibration", parents=[common],
                    help="the line sensors' stored calibration and their readings now").set_defaults(func=cmd_calibration)
     p = sub.add_parser("ir", parents=[common], help="the IR remote: record its key codes, or listen")

@@ -2,7 +2,7 @@
 
 **Layer:** services. **Version:** in `library.properties`. **Not run on the robot yet.**
 
-What the modes that drive by the ultrasonic distance share: starting, staying alive, the reasons to stop, the filtered distance and measured turns. [`avoid`](../../modes/avoid/README.md) builds on it.
+What the modes that drive by the ultrasonic distance share: starting, staying alive, the reasons to stop, the filtered distance and measured turns. [`avoid`](../../modes/avoid/README.md) and [`follow`](../../modes/follow/README.md) build on it.
 
 | | |
 |---|---|

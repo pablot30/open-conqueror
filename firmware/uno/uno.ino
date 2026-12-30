@@ -10,6 +10,7 @@
 #include <board.h>
 #include <button.h>
 #include <diagnostics.h>
+#include <follow.h>
 #include <gyro.h>
 #include <ir.h>
 #include <led.h>
@@ -40,8 +41,9 @@ namespace {
 // 9 adds moves: the move message from the computer and the result message;
 // 10 adds line tracking: its messages, and fewer of the others while it runs;
 // 11 adds "no floor" (8) to telemetry's faults;
-// 12 adds the modes that drive by distance: {A} both ways, and {Z}.
-const int32_t kProtocolVersion = 12;
+// 12 adds the modes that drive by distance: {A} both ways, and {Z};
+// 13 adds follow to them.
+const int32_t kProtocolVersion = 13;
 
 // Periodic work, in frames of 10 ms. Phases keep messages apart.
 const uint32_t kBatteryEveryFrames = 2U;     // 20 ms
@@ -79,6 +81,7 @@ oc::HoldOutput holdOutput = {0, oc::HoldState::kOff};
 oc::Mover mover;
 oc::LineFollower lineFollower;
 oc::Avoider avoider;
+oc::Follower follower;
 oc::LineCalibration lineCalibration = {{0U, 0U, 0U}, {0U, 0U, 0U}};  // the stored one (T5)
 bool lineCalibrated = false;
 oc::LineReadings lineReadings = {{0U, 0U, 0U}};  // this frame's
@@ -214,13 +217,14 @@ void sendIr(uint16_t address, uint8_t command, int32_t kind) {
   send(message);
 }
 
-bool modeActive() { return lineFollower.active() || avoider.active(); }
+bool modeActive() { return lineFollower.active() || avoider.active() || follower.active(); }
 
 // Another command takes over from whatever is running.
 void cancelRuns() {
   mover.cancel();
   lineFollower.cancel();
   avoider.cancel();
+  follower.cancel();
 }
 
 // A key on the remote starts a mode. S6: it starts from a stop, whatever was
@@ -252,6 +256,11 @@ void applyRemote(const oc::RemoteRequest& request, uint32_t nowMs) {
     if (!avoider.active() && !safety.noFloor()) {
       prepareLocalStart(nowMs);
       avoider.startLocal(oc::config::kSelfDriveDefaultSpeedPercent, nowMs);
+    }
+  } else if (request.action == oc::RemoteAction::kStartFollow) {
+    if (!follower.active() && !safety.noFloor()) {
+      prepareLocalStart(nowMs);
+      follower.startLocal(oc::config::kSelfDriveDefaultSpeedPercent, nowMs);
     }
   } else {
     // Nothing to do.
@@ -309,17 +318,21 @@ void handle(const oc::Command& command, uint32_t nowMs) {
     case oc::CommandType::kLine:
       if (!lineFollower.active() && safety.noFloor()) {
         lineReport = {true, command.lineId, oc::LineResult::kNoFloor};  // S8: it starts by turning
-      } else if (!mover.active() && !avoider.active()) {
+      } else if (!mover.active() && !avoider.active() && !follower.active()) {
         lineFollower.request(command.lineId, command.lineSpeed, nowMs);  // a new run, or a resend (S3)
       }
       break;
     case oc::CommandType::kMode:
       if (!modeActive() && safety.noFloor()) {
         modeReport = {true, command.lineId, command.mode, oc::ModeResult::kNoFloor};
-      } else if (!mover.active() && !lineFollower.active()) {
-        avoider.request(command.lineId, command.lineSpeed, nowMs);
-      } else {
+      } else if (mover.active() || lineFollower.active()) {
         // Something else is running, and only a drive or a stop ends it.
+      } else if ((command.mode == oc::ModeId::kAvoid) && !follower.active()) {
+        avoider.request(command.lineId, command.lineSpeed, nowMs);
+      } else if ((command.mode == oc::ModeId::kFollow) && !avoider.active()) {
+        follower.request(command.lineId, command.lineSpeed, nowMs);
+      } else {
+        // The other mode is running.
       }
       break;
     case oc::CommandType::kCalibration:
@@ -513,10 +526,11 @@ void sendModeReport() {
   }
 }
 
-// The modes that drive by distance (F7). Like a move, they ask the safety
+// The modes that drive by distance (F7, F8). Like a move, they ask the safety
 // supervisor for tracks or a stop.
 void updateModes(uint32_t nowMs) {
-  if (avoider.active()) {
+  const bool avoiding = avoider.active();
+  if (avoiding || follower.active()) {
     oc::ModeInput input;
     input.nowMs = nowMs;
     input.driving = (safety.state() == oc::DriveState::kDriving);
@@ -528,7 +542,7 @@ void updateModes(uint32_t nowMs) {
     input.distanceMm = ranger.lastDistanceMm();
     // Until a failed sensor has healed, its distance can't be used.
     input.ranging = diagnostics.inhibited(oc::kInhibitRanging) ? oc::SignalStatus::kError : distance.status;
-    const oc::ModeStep step = avoider.update(input);
+    const oc::ModeStep step = avoiding ? avoider.update(input) : follower.update(input);
     if (step.drive) {
       safety.drive(step.left, step.right, step.commandMs);
     }
@@ -536,7 +550,11 @@ void updateModes(uint32_t nowMs) {
       safety.stop();
     }
     if (step.result != oc::ModeResult::kNone) {
-      modeReport = {true, avoider.id(), oc::ModeId::kAvoid, step.result};
+      if (avoiding) {
+        modeReport = {true, avoider.id(), oc::ModeId::kAvoid, step.result};
+      } else {
+        modeReport = {true, follower.id(), oc::ModeId::kFollow, step.result};
+      }
     }
   }
   echoArrived = false;
@@ -626,6 +644,9 @@ oc::LedMode ledMode() {
   if (avoider.active()) {
     return oc::LedMode::kAvoiding;
   }
+  if (follower.active()) {
+    return oc::LedMode::kFollowing;
+  }
   if (safety.state() == oc::DriveState::kDriving) {
     return oc::LedMode::kDriving;
   }
@@ -709,6 +730,8 @@ void runFrame(uint32_t frames, uint32_t nowMs) {
   if (mode && oc::every(frames, kLineEveryFrames, kLinePhase)) {
     if (avoider.active()) {
       sendMode(frames, oc::ModeId::kAvoid, avoider);
+    } else if (follower.active()) {
+      sendMode(frames, oc::ModeId::kFollow, follower);
     } else {
       sendLine(frames);
     }

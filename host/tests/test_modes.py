@@ -1,5 +1,5 @@
-"""The modes that drive by distance (F7, S3): the messages, and `conq avoid`
-against a fake robot on this computer: no robot needed."""
+"""The modes that drive by distance (F7, F8, S3): the messages, and `conq
+avoid` and `conq follow` against a fake robot on this computer: no robot needed."""
 
 import re
 import unittest
@@ -15,7 +15,7 @@ RUN = re.compile(rb"\{A,(\d+),(\d+),(\d+)\}")
 class ModeMessageTests(unittest.TestCase):
     def test_mode_message(self) -> None:  # F7
         self.assertEqual(protocol.mode_message(7, protocol.MODE_AVOID, 40), b"{A,7,2,40}")
-        for run_id, mode, speed in ((0, 2, 40), (256, 2, 40), (1, 1, 40), (1, 2, 19), (1, 2, 51)):
+        for run_id, mode, speed in ((0, 2, 40), (256, 2, 40), (1, 1, 40), (1, 4, 40), (1, 2, 19), (1, 2, 51)):
             with self.assertRaises(ValueError):
                 protocol.mode_message(run_id, mode, speed)
 
@@ -51,6 +51,11 @@ class ModeCommandTests(unittest.TestCase):
         self.answer_when(rb"\{A,(\d+),2,\d+\}", 3, lambda run_id: b"{Z," + run_id + b",2,5}")
         code, data = self.run_conq(["avoid", "10"])
         self.assertEqual((code, data["result"]), (1, "stuck"))
+
+    def test_follow_uses_its_own_mode(self) -> None:  # F8
+        self.answer_when(rb"\{A,(\d+),3,\d+\}", 3, lambda run_id: b"{Z," + run_id + b",3,7}")
+        code, data = self.run_conq(["follow", "10"])
+        self.assertEqual((code, data["mode"], data["result"]), (1, "follow", "lost: nothing to follow"))
 
     def test_a_silent_robot_is_a_failure(self) -> None:  # F7
         code, data = self.run_conq(["avoid", "0.5"])

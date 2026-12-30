@@ -33,6 +33,7 @@ const uint8_t kSelfDriveMeasureFrames = 60U;
 // mode's messages.
 enum class ModeId : uint8_t {
   kAvoid = 2,
+  kFollow = 3,
 };
 
 // How a mode ended. The numbers go out in the mode's finished message.
@@ -44,6 +45,7 @@ enum class ModeResult : uint8_t {
   kNoGyro = 4,
   kStuck = 5,       // S7: a turn that doesn't turn, or driving without getting closer
   kBoxedIn = 6,     // obstacles all round
+  kLost = 7,        // searched both ways, nothing to follow
 };
 
 bool modeRequestValid(int16_t mode, int16_t speedPercent);
