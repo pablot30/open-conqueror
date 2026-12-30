@@ -38,9 +38,22 @@ class ReplayError(ValueError):
 
 # --- Reading ----------------------------------------------------------------
 
+def parse_line(line: str) -> tuple[float, str, str] | None:
+    """One line of a log as (time, direction, text), or None if it isn't usable."""
+    try:
+        row = json.loads(line)
+        t, direction, text = row["t"], row["dir"], row["msg"]
+        usable = (type(t) in (int, float) and 0 <= t < 1e7 and isinstance(text, str)
+                  and direction in ("rx", "tx", "note")
+                  and len(text) <= (MAX_NOTE if direction == "note" else MAX_MESSAGE))
+    except (ValueError, KeyError, TypeError, RecursionError):
+        return None
+    return (float(t), direction, text) if usable else None
+
+
 def read_log(path: Path) -> tuple[list[tuple[float, str, str]], int]:
-    """The messages of one log as (time, direction, text) in time order, and how
-    many lines couldn't be read, such as the last one after a crash."""
+    """The messages of one log in time order, and how many lines couldn't be
+    read, such as the last one after a crash."""
     if path.stat().st_size > MAX_FILE_BYTES:
         raise ReplayError(f"{path.name} is over {MAX_FILE_BYTES // 1_000_000} MB")
     messages, skipped = [], 0
@@ -48,18 +61,11 @@ def read_log(path: Path) -> tuple[list[tuple[float, str, str]], int]:
         for line in lines:
             if not line.strip():
                 continue
-            try:
-                row = json.loads(line)
-                t, direction, text = row["t"], row["dir"], row["msg"]
-                usable = (type(t) in (int, float) and 0 <= t < 1e7 and isinstance(text, str)
-                          and direction in ("rx", "tx", "note")
-                          and len(text) <= (MAX_NOTE if direction == "note" else MAX_MESSAGE))
-            except (ValueError, KeyError, TypeError, RecursionError):
-                usable = False
-            if usable:
-                messages.append((float(t), direction, text))
-            else:
+            message = parse_line(line)
+            if message is None:
                 skipped += 1
+            else:
+                messages.append(message)
     messages.sort(key=lambda m: m[0])
     return messages, skipped
 
@@ -113,6 +119,10 @@ class Lane:
                 return False
         self.spans.append([t, t, label, tone])
         return True
+
+    def data(self, start: int = 0) -> list[list[Any]]:
+        """The spans from this one on, each long enough to see."""
+        return [[a, b if b > a else a + 0.05, label, tone] for a, b, label, tone in self.spans[start:]]
 
 
 class Decoder:
@@ -327,6 +337,9 @@ CHARTS: list[dict[str, Any]] = [
 ]
 
 
+LANES = ("Command", "Robot", "Line tracking", "Heading hold", "Faults", "Wi-Fi")
+
+
 def newer_protocol(version: dict[str, str]) -> bool:
     """Whether the recording is from a protocol this conq doesn't know. Older ones it reads."""
     robot = protocol.reported_protocol(list(version.values()))
@@ -350,10 +363,8 @@ def recording(log: Path, report: dict[str, Any] | None = None) -> dict[str, Any]
                    and any(v is not None for v in decoder.series[key][1])]
         if signals:
             charts.append({**chart, "signals": signals})
-    lanes = [{"title": lane.title, "spans": [[a, b if b > a else a + 0.05, label, tone]
-                                             for a, b, label, tone in lane.spans]}
-             for name in ("Command", "Robot", "Line tracking", "Heading hold", "Faults", "Wi-Fi")
-             if (lane := decoder.lanes.get(name))]
+    lanes = [{"title": name, "hold": lane.hold, "spans": lane.data()}
+             for name in LANES if (lane := decoder.lanes.get(name))]
     report = report or {}
     results = report.get("results")
     return {
@@ -383,12 +394,13 @@ def load(path: Path) -> dict[str, Any]:
     return {"run": folder.name, "recordings": [recording(log, reports.get(log.stem)) for log in logs]}
 
 
-def page(run: dict[str, Any]) -> str:
-    """The whole page as one HTML document."""
+def page(run: dict[str, Any], connect: str = "'none'") -> str:
+    """The whole page as one HTML document. connect: what its policy lets it
+    talk to, which is nothing except in `conq live`."""
     template = resources.files("conq").joinpath("replay.html").read_text(encoding="utf-8")
     # "<" can't appear in the data, so a message can't close the script element.
     data = json.dumps(run, allow_nan=False, separators=(",", ":")).replace("<", "\\u003c")
-    return template.replace("__RECORDINGS__", data, 1)
+    return template.replace("__CONNECT__", connect, 1).replace("__RECORDINGS__", data, 1)
 
 
 def write_csv(run: dict[str, Any], folder: Path) -> list[Path]:
