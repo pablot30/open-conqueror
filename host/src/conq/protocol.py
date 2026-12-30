@@ -48,6 +48,27 @@ LINK_CONNECTING = 2  # also the network link while it opens port 100 again
 LINK_CONNECTED = 3
 
 
+def reported_protocol(values: list[str]) -> int | None:
+    """The protocol in a version message's fields. Protocol 1 didn't say its number."""
+    if len(values) == 2:
+        return 1
+    try:
+        return int(values[2])
+    except (IndexError, ValueError):
+        return None
+
+
+def protocol_note(robot: int | None) -> str | None:
+    """What to know when the robot, or a recording, speaks another protocol than this conq."""
+    if robot is None or robot == PROTOCOL_VERSION:
+        return None
+    if robot > PROTOCOL_VERSION:
+        return (f"the robot speaks protocol {robot} and this conq knows up to {PROTOCOL_VERSION}, so some values "
+                "may be missing or mean something else. Update conq.")
+    return (f"the robot speaks protocol {robot}, older than this conq's {PROTOCOL_VERSION}, so some commands and "
+            "values aren't there. Flash the current firmware to get them.")
+
+
 def camera_message(pan: int, tilt: int, speed: int | None = None) -> bytes:
     """Speed is degrees a second; 0 is as fast as possible; None is the firmware's default."""
     for value in (pan, tilt):
@@ -134,12 +155,8 @@ class MoveResult:
 
 
 def parse_move_result(values: list[str]) -> MoveResult | None:
-    if len(values) != 3:
-        return None
-    try:
-        return MoveResult(*(int(v) for v in values))
-    except ValueError:
-        return None
+    numbers = _numbers(values, 3)
+    return MoveResult(*numbers) if numbers else None
 
 
 # Line tracking (F6, protocol 10): {L,id,speed} from the computer, {L,...} ten
@@ -273,11 +290,12 @@ class ModeResult:
 
 
 def _numbers(values: list[str], count: int) -> list[int] | None:
+    """The first count fields. A later protocol may add fields at the end, which are ignored."""
     try:
         numbers = [int(v) for v in values]
     except ValueError:
         return None
-    return numbers if len(numbers) == count else None
+    return numbers[:count] if len(numbers) >= count else None
 
 
 def parse_line_sample(values: list[str]) -> LineSample | None:
@@ -384,7 +402,11 @@ def parse_message(body: str) -> tuple[str, list[str]]:
 
 
 def parse_telemetry(values: list[str]) -> Telemetry | None:
-    """Accepts protocol 8 (6 fields), protocol 1 (7) and protocols 2 to 7 (8)."""
+    """Accepts protocol 8 (6 fields), protocol 1 (7) and protocols 2 to 7 (8).
+    More fields than that come from a later protocol, and are ignored. So
+    telemetry can't grow by only one or two fields: they'd be read as old ones."""
+    if len(values) > 8:
+        values = values[:6]
     if len(values) not in (6, 7, 8):
         return None
     try:

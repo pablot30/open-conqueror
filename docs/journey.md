@@ -91,6 +91,14 @@ Heading hold drives 2.14 m with 3.5 cm of drift, and every increment 2 robot tes
 
 **Story:** the maintainer asked for less process and got more agents. The agents carry the process, and the maintainer keeps the decisions.
 
+## 2026-12-30: Work in parallel, and trust by risk
+
+- **No more one stage at a time:** waiting for each stage to finish would take too long, so our own camera board firmware starts next to the UNO's modes ([#156](https://github.com/pablot30/open-conqueror/pull/156)). By the evening, nine draft pull requests are open, most of them waiting for the robot.
+- **Who approves what:** agents now merge tools and documents once CI and Codex pass. The maintainer keeps the robot, safety and the direction ([0017](decisions/0017-who-merges-what.md)).
+- **The builder is paused** after two weeks. Work starts in the maintainer's Claude project, which knows what else is running.
+
+**Story:** the maintainer stops being the gate for everything, and becomes the gate for what only a person beside the robot can judge.
+
 ## Ideas for content
 
 - How an AI agent and an engineer split the work on real hardware: who touches the robot, and who writes and checks.
