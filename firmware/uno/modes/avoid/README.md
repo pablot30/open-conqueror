@@ -1,6 +1,6 @@
 # avoid
 
-**Layer:** modes. **Version:** in `library.properties`. **Not run on the robot yet:** the numbers come from the simulated robot in the unit tests.
+**Layer:** modes. **Version:** in `library.properties`. **Partly tested on the robot** on 2026-12-31 (below). The numbers were chosen on the simulated robot in the unit tests.
 
 Obstacle avoidance. The robot stands still for a second, then drives forward. When something is within 20 cm, it stops, looks 90 degrees left and 90 degrees right by turning, and drives on towards the clearer side.
 
