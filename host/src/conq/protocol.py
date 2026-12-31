@@ -13,7 +13,7 @@ from typing import Any
 
 BAUD = 9600
 DONGLE_BAUD = 115200  # the R4's USB goes through its ESP32-S3, which needs this rate
-PROTOCOL_VERSION = 12  # the firmware reports its own in the version message
+PROTOCOL_VERSION = 13  # the firmware reports its own in the version message
 
 STATES = {0: "standby", 1: "driving", 2: "stopped"}
 FAULTS = {0x01: "link timeout", 0x02: "battery low", 0x04: "battery critical", 0x08: "no floor"}
@@ -237,18 +237,21 @@ class LineCalibration:
         return f"{text}\nNow:   {three(self.now)}"
 
 
-# The modes that drive by distance (F7, protocol 12): {A,id,mode,speed} from the
+# The modes that drive by distance (F7, F8, protocols 12 and 13): {A,id,mode,speed} from the
 # computer, {A,...} ten times a second from the robot while one runs, and
 # {Z,id,mode,result} when it ends. The numbers match firmware/uno/services/selfdrive/
 # and the modes' own units.
 MODE_AVOID = 2
+MODE_FOLLOW = 3
 MODE_SPEED = (20, 50)
 MODE_DEFAULT_SPEED = 40
-MODE_NAMES = {MODE_AVOID: "obstacle avoidance"}
+MODE_NAMES = {MODE_AVOID: "obstacle avoidance", MODE_FOLLOW: "follow"}
 MODE_PHASES = {MODE_AVOID: {1: "waiting", 2: "driving", 3: "turning left", 4: "looking left", 5: "turning right",
-                            6: "looking right", 7: "turning away", 8: "looking ahead"}}
+                            6: "looking right", 7: "turning away", 8: "looking ahead"},
+               MODE_FOLLOW: {1: "waiting", 2: "following", 3: "searching left", 4: "searching right",
+                             5: "facing the object", 6: "looking ahead"}}
 MODE_RESULTS = {1: "stopped", 2: "no floor", 3: "no distance: the ultrasonic hears no echoes", 4: "no gyro",
-                5: "stuck", 6: "boxed in"}
+                5: "stuck", 6: "boxed in", 7: "lost: nothing to follow"}
 
 
 def mode_message(run_id: int, mode: int, speed: int) -> bytes:

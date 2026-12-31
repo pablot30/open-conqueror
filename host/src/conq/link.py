@@ -395,7 +395,7 @@ class Robot:
         return self._keep_running(protocol.line_message(run_id, speed), finished, seconds, stop)
 
     def run_mode(self, mode: int, speed: int, seconds: float, stop: bool = True) -> ModeResult | None:
-        """The same for a mode that drives by distance (F7)."""
+        """The same for a mode that drives by distance (F7, F8)."""
         run_id = self.next_move_id()
 
         def finished(since: float) -> ModeResult | None:

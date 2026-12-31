@@ -55,9 +55,15 @@ void avoidingIsYellow() {  // F7
   CHECK(c.red == kMax / 2U && c.green == kMax / 2U && c.blue == 0U);
 }
 
+void followingIsBlue() {  // F8
+  const Rgb c = oc::ledColor(LedMode::kFollowing, 1234U);
+  CHECK(c.red == 0U && c.green == 0U && c.blue == kMax / 2U);
+}
+
 }  // namespace
 
 void runUnitTests() {
+  followingIsBlue();
   avoidingIsYellow();
   standbyBreathesViolet();
   lowBatteryFlashesRed();

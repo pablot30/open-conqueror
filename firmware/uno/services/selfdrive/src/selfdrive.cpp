@@ -3,7 +3,7 @@
 namespace oc {
 
 bool modeRequestValid(int16_t mode, int16_t speedPercent) {
-  return (mode == static_cast<int16_t>(ModeId::kAvoid)) &&
+  return ((mode == static_cast<int16_t>(ModeId::kAvoid)) || (mode == static_cast<int16_t>(ModeId::kFollow))) &&
          (speedPercent >= static_cast<int16_t>(config::kSelfDriveMinSpeedPercent)) &&
          (speedPercent <= static_cast<int16_t>(config::kSelfDriveMaxSpeedPercent));
 }
