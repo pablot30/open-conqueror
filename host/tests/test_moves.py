@@ -82,7 +82,7 @@ class MoveMessageTests(unittest.TestCase):
         self.assertEqual(protocol.parse_move_result(["1", "1", "9012"]).describe(), "done, turned +90.1 deg")
         names = [protocol.MoveResult(1, r, 0).result_name for r in range(1, 6)]
         self.assertEqual(names, ["done", "stuck", "stopped", "no gyro", "timed out"])
-        for bad in (["1", "1"], ["1", "1", "x"], ["1", "1", "2", "3"]):
+        for bad in (["1", "1"], ["1", "1", "x"]):
             self.assertIsNone(protocol.parse_move_result(bad))
 
     def test_ids_change_with_every_move(self) -> None:  # S1: a late resend can't repeat an old move

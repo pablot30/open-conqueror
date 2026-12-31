@@ -33,6 +33,7 @@ from pathlib import Path
 from types import ModuleType
 from typing import Any, Callable
 
+from . import protocol
 from .link import Robot
 
 
@@ -179,6 +180,9 @@ def run_test(test: RobotTest, port: str, log_path: Path, answers: dict[str, str]
     try:
         robot.wait_until_ready()
         firmware = robot.version()
+        note = protocol.protocol_note(robot.protocol_version)
+        if note:
+            context.say(f"Note: {note}")
         if test.needs_fresh_start and robot.over_wifi:
             context.results.append({"check": "fresh start", "status": "skipped", "requirements": [],
                                     "detail": "checks power-on, and only the USB cable restarts the robot"})

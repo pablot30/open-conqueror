@@ -1,6 +1,6 @@
 # 0012: Versions for units, components and releases, and a stable `main`
 
-**Date:** 2026-11-16. **Status:** accepted. Adds to [0007](0007-testing-releases-and-traceability.md).
+**Date:** 2026-11-16. **Status:** accepted. Adds to [0007](0007-testing-releases-and-traceability.md). Changelogs added on 2026-12-30 (see the update at the end). Since [0019](0019-interface-comments.md), a change to comments and whitespace alone needs no new unit version.
 
 ## Context
 
@@ -53,3 +53,23 @@ Increments aren't tagged. The stable points are releases and their candidates.
 - `conq` keeps its own version and no longer has to match the firmware's. The protocol version is what they must agree on.
 - CI fetches the full git history so it can compare units with the base branch.
 - Generating the release manifest waits for the first release candidate.
+
+## Update, 2026-12-30: changelogs
+
+A version number says that a unit changed, but not what or why. The maintainer wants each part of the software to keep its own history, so it can be maintained on its own over time, and agreed to this:
+
+- **Each UNO unit has a `CHANGELOG.md`.** Every version has an entry with three lines: **What** changed, **Why**, and the **Robot test** that backs it, or "not yet" and what's missing. The newest is on top.
+- **Decisions that only affect one unit** go at the end of its changelog, with their date. Decisions that affect more than one part stay in this folder.
+- **`conq`, the camera board and the dongle have one changelog each,** in `host/`, `firmware/camera/` and `firmware/dongle/`, not one per small piece. Their versions rarely change before a release, so they get a dated line whenever their code changes. That last part is the agents' reading, not the maintainer's words.
+- **A part's backlog is a GitHub label:** `unit:<name>` for a UNO unit, `part:conq` and `part:camera`. A list in each folder would go out of date.
+- **`dev.py units` checks it.** It warns at first, because several pull requests that wait for a robot test were written before this. They add their entries, with the test's result, before they merge. Then #161 makes the check fail.
+
+Versions from before this date were filled in from the git history, the pull requests and the test reports. Where nothing was recorded, the entry says so.
+
+## Update, 2026-12-30: CI checks the protocol version
+
+The protocol version was a number to remember, and it was forgotten: a robot test still expected 8 when the firmware reported 10, and two open pull requests had both taken 11. Any behaviour a program can observe ends up being relied on ([Hyrum's law](https://www.hyrumslaw.com/)), so now a check guards it (#164):
+
+- **`dev.py protocol --base` fails if the messages differ from the base branch and the number isn't higher.** It compares with the tip of the base, so of two pull requests with the same number, the second one fails once the first has merged.
+- **It reads the firmware's source** and compares it with the base, so there's no list of messages to keep up to date. It is strict: a false alarm costs a number, and a missed change costs a broken reader. A description that generates both sides (D13) still waits for its trigger in `docs/architecture.md`.
+- **Numbers are given in the order of merging,** and a pull request that waits moves up. How to change a message is in [firmware/README.md](../../firmware/README.md#protocol).

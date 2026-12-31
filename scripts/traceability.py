@@ -59,9 +59,11 @@ def build_order(text: str, repeated: list[str] | None = None) -> dict[str, Any]:
 
 
 def unit_test_tags(root: Path) -> list[dict[str, Any]]:
-    """Every tagged test function: its unit, name and the IDs on its first line."""
+    """Every tagged test function: its unit, name and the IDs on its first line.
+    A firmware's own tests, in firmware/<name>/tests/, count under its name."""
     tags = []
-    for path in sorted(root.glob("firmware/*/*/*/tests/*.cpp")):
+    paths = [*root.glob("firmware/*/*/*/tests/*.cpp"), *root.glob("firmware/*/tests/*.cpp")]
+    for path in sorted(paths):
         unit = path.parent.parent.name
         for match in TEST_FUNCTION.finditer(path.read_text(encoding="utf-8")):
             ids = [i for i in ID.findall(match.group(2)) if not ARCHITECTURE_SECTION.match(i)]
