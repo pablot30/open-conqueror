@@ -4,7 +4,8 @@
 // WS2812B datasheet's timing windows. The LED takes green, red, blue, most
 // significant bit first. Our own driver: the common libraries allocate
 // memory at run time, which T8 rules out.
-#include <Arduino.h>
+#include <avr/interrupt.h>
+#include <avr/io.h>
 
 #include "led.h"
 
@@ -44,8 +45,8 @@ void sendByte(uint8_t value, uint8_t high, uint8_t low) {
 }  // namespace
 
 void begin() {
-  digitalWrite(4, LOW);
-  pinMode(4, OUTPUT);
+  PORTD &= static_cast<uint8_t>(~kBit);
+  DDRD |= kBit;
 }
 
 void show(const Rgb& color) {

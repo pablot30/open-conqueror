@@ -13,7 +13,7 @@ namespace ultrasonic_hw {
 
 namespace {
 
-const uint8_t kTriggerPin = 13U;
+const uint8_t kTrigger = _BV(PORTB5);  // D13
 const uint8_t kEchoPin = 12U;
 // The module wants a trigger pulse of at least 10 microseconds. This is the
 // only wait in the unit, and it is 10 microseconds.
@@ -41,9 +41,9 @@ void onEdge(bool high, uint32_t atUs) {
 }  // namespace
 
 void begin() {
-  pinMode(kTriggerPin, OUTPUT);
-  digitalWrite(kTriggerPin, LOW);
-  pinMode(kEchoPin, INPUT);
+  PORTB &= static_cast<uint8_t>(~kTrigger);
+  DDRB |= kTrigger;
+  DDRB &= static_cast<uint8_t>(~_BV(DDB4));  // D12 is PB4, an input
   pinchange::attach(kEchoPin, onEdge);
 }
 
@@ -52,9 +52,9 @@ void trigger() {
   risen = false;
   complete = false;
   interrupts();
-  digitalWrite(kTriggerPin, HIGH);
+  PORTB |= kTrigger;
   delayMicroseconds(kTriggerPulseUs);
-  digitalWrite(kTriggerPin, LOW);
+  PORTB &= static_cast<uint8_t>(~kTrigger);
 }
 
 bool takeEcho(uint32_t& widthUs) {

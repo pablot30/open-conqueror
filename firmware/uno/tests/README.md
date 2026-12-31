@@ -8,7 +8,7 @@ Run them with `python scripts/dev.py test uno`. CI runs them on three systems wi
 |---|---|
 | `test_uno.cpp` | The tests. Each one starts in a new process, so it starts from power-on |
 | `robot.h`, `robot.cpp` | The simulated robot: what the tests can do to it (send bytes, press a button) and see (the motors' power, the messages) |
-| `hardware/` | Stand-ins for the two Arduino headers the firmware includes |
+| `hardware/` | Stand-ins for the hardware headers that the firmware includes. The motors' pins and timer are plain variables, which `robot.cpp` reads as the motor driver would |
 | `firmware.cpp` | Compiles `uno.ino` |
 
 **Adding to them:** a test is a function in `test_uno.cpp`, with its requirement IDs as in the [unit tests](../../testing/README.md), and a line in the list at the end. If a unit gets a new function in a file ending in `_hw.cpp`, add its simulated version to `robot.cpp`; until then the tests don't link.

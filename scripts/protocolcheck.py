@@ -156,13 +156,14 @@ def interface(files: dict[str, str]) -> dict[str, str]:
     main, link = code[MAIN], code[LINK]
     seen: dict[str, str] = {}
 
-    # Messages from the robot: MessageWriter's type, then its fields, up to finish().
+    # Messages from the robot: MessageWriter's type, then its fields, up to send(), or to finish()
+    # where the code closes the message itself.
     for text in code.values():
         for start in re.finditer(r"MessageWriter\s+(\w+)\('(.)'\)", text):
-            end = text.find(f"{start.group(1)}.finish()", start.end())
-            if end < 0:
-                raise CheckError(f"message {start.group(2)} has no finish()")
-            part = text[start.end():end]
+            end = re.compile(rf"\b{start.group(1)}\.finish\(\)|\bsend\({start.group(1)}\)").search(text, start.end())
+            if end is None:
+                raise CheckError(f"message {start.group(2)} is never sent or finished")
+            part = text[start.end():end.start()]
             fields = [("each of " if m.group(1) == "for" else "") + tidy(call(part, m.end() - 1))
                       for m in re.finditer(r"\b(for) ?\(|\bfield\(", part)]
             name = f"message {{{start.group(2)}}}"
