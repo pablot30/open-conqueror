@@ -2,6 +2,12 @@
 
 What changed in each version of this unit, why, and the robot test behind it. The newest is on top. The rules are in [decision 0012](../../../../docs/decisions/0012-versions-and-a-stable-main.md#update-2026-12-30-changelogs).
 
+## 0.1.1, 2026-12-31
+
+- **What:** a comment only: Timer1 is now used by our own servo driver.
+- **Why:** the Servo library is gone ([#150](https://github.com/pablot30/open-conqueror/pull/150)).
+- **Robot test:** none needed; the code is the same.
+
 ## 0.1.0, 2026-11-15
 
 - **What:** the one pin-change interrupt for port B, with a handler for each pin.
