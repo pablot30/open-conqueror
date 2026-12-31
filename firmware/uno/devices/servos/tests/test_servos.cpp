@@ -76,7 +76,7 @@ void speedZeroJumps() {
   CHECK(ramp.tilt() == 180U);
 }
 
-void anAbsurdSpeedJumpsInsteadOfOverflowing() {
+void anAbsurdSpeedJumpsInsteadOfOverflowing() {  // F14
   ServoRamp ramp;
   ramp.setTarget(0U, 180U, 65535U);
   CHECK(ramp.update(0U) == Action::kWrite);
@@ -84,7 +84,7 @@ void anAbsurdSpeedJumpsInsteadOfOverflowing() {
   CHECK(ramp.tilt() == 180U);
 }
 
-void crossesTheWholeRangeBothWays() {  // the largest numbers the 16-bit ramp holds
+void crossesTheWholeRangeBothWays() {  // F14: the largest numbers the 16-bit ramp holds
   ServoRamp ramp;
   ramp.setTarget(0U, 180U, 0U);
   ramp.update(0U);

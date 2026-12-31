@@ -1,6 +1,6 @@
 # Firmware
 
-Our firmware for the robot's UNO, in stage 2, as it passed increment 2 ([roadmap](../docs/roadmap.md)). It drives both tracks from a computer or the IR remote, stops when it should, and reads the gyro, ultrasonic and battery. It can also follow a dark line by itself, the first of increment 3's modes. A second firmware, for the parked Wi-Fi dongle, lives in `dongle/`.
+Our firmware for the robot's UNO, in stage 2, increment 3 ([roadmap](../docs/roadmap.md)). It drives both tracks from a computer or the IR remote, stops when it should, and reads the gyro, ultrasonic and battery. It can also turn by an angle, drive straight for a time, and follow a dark line by itself, the first of increment 3's modes. A second firmware, for the parked Wi-Fi dongle, lives in `dongle/`.
 
 ## Layout
 
@@ -17,7 +17,7 @@ The firmware is built from self-contained **units**, grouped in the four layers 
 | `dongle/` | A second firmware, for the UNO R4 WiFi that links the computer to the robot over Wi-Fi. Parked since 2026-11-16, because it hangs. See its [README](dongle/README.md) |
 | `testing/` | The shared unit test harness, built with CMake on the host computer |
 
-`python scripts/dev.py units` lists the units and their versions, and warns about a version without a changelog entry. Unit tests name the requirements they check in a comment, as described in [testing](testing/README.md).
+`python scripts/dev.py units` lists the units and their versions, and warns about a version without a changelog entry. `python scripts/dev.py apidocs` builds the interface pages of the units whose comments follow the [form](../docs/coding.md). Unit tests name the requirements they check in a comment, as described in [testing](testing/README.md).
 
 ## Build, test and flash
 
@@ -102,7 +102,7 @@ Our code is Apache-2.0. The firmware image also contains the Arduino AVR core an
 | S5 | The driver stays in standby from power-on until a neutral `{D,0,0}` and then a drive command. If the UNO resets mid-drive, resent drive messages don't restart the motors |
 | S6 | Every mode starts from a stop, whatever was running before: the robot stands still for a second before it moves |
 | S7 | A turn that doesn't turn at a quarter of the rate it aims for, at full power, for 1 s, stops and reports *stuck*. Obstacle avoidance also stops as *stuck* when something within 1.5 m gets less than 1 cm nearer or further in 2 s of driving, and follow when the object is more than 5 cm too far and the distance stays within 5 mm for 10 s of driving. Other straight drives don't check progress yet |
-| S8 | When all three line sensors read as dark as a line for 0.05 s, any command that drives a track forward stops the robot, wherever it comes from. The stop holds, and until the floor is back only driving backward works. A wide black line across the path stops it too. While tracking a line, that mode's own 0.3 s rule applies instead. Reversing over an edge isn't covered: the sensors are at the front. Not tested on the robot yet |
+| S8 | When all three line sensors read about as dark as a line for 0.03 s, any command that drives a track forward stops the robot, wherever it comes from. The stop holds, and until the floor is back only driving backward works. A wide black line across the path stops it too. While tracking a line, that mode's own 0.3 s rule applies instead. Reversing over an edge isn't covered: the sensors are at the front. On 2026-12-31, with 0.05 s, the robot stopped by itself at a table's edge at 30%, and in two of three runs at 50%. In the other a hand caught it, perhaps too early. It wobbled at the edge at 50%, so the margin is thin. The 0.03 s version isn't tested on the robot yet |
 | S9 | Under 7.0 V it reports a low battery. Under 6.4 V it brakes and won't drive until the battery is back above 6.8 V. The reading is filtered over about 0.3 s |
 | S10 | PWM is limited so the motors' average voltage stays at or below 6 V |
 
@@ -129,7 +129,11 @@ conq camera centre            # straight ahead; also right, down, or precise ang
 conq shell                    # interactive prompt, for people
 conq test --list              # the robot tests in tests/robot/
 conq test                     # run them all; logs and a report go to build/robot-tests/
+conq live                     # watch the telemetry in the browser, and record it
+conq replay                   # the latest recording as one web page; give two to compare them
 ```
+
+`conq --help` lists every command. [Tools](../docs/tools.md#replaying-a-recording) explains the live and replay pages.
 
 Robot tests that move the robot ask for confirmation, or need `--confirm-moves` when run by an agent or script. Questions only a person can answer, such as which way a track turned, can be answered in advance with `--answer tracks_correct=yes`.
 

@@ -11,7 +11,6 @@ void SelfCheck::reset() {
   rateMax_ = INT16_MIN;
   for (uint8_t i = 0U; i < kLineSensorCount; ++i) {
     lineMin_[i] = UINT16_MAX;
-    pulledUpMin_[i] = UINT16_MAX;
   }
 }
 
@@ -48,8 +47,10 @@ void SelfCheck::collect(const ModeInput& input, const CheckInput& parts) {
     if (parts.lines.raw[i] < lineMin_[i]) {
       lineMin_[i] = parts.lines.raw[i];
     }
-    if (wantsPulledUp() && (parts.pulledUp.raw[i] < pulledUpMin_[i])) {
-      pulledUpMin_[i] = parts.pulledUp.raw[i];
+    // Both readings are from this frame, so from the same place.
+    if (wantsPulledUp() && (parts.pulledUp.raw[i] >= config::kCheckOpenRaw) &&
+        (parts.lines.raw[i] < config::kFloorLostMinRaw)) {
+      judge(static_cast<uint8_t>(kPartLineLeft << i), false);  // unplugged
     }
   }
   if (wantsPulledUp()) {
@@ -169,8 +170,8 @@ ModeStep SelfCheck::finish() {
   const bool turned = (untested_ & (kPartTrackLeft | kPartTrackRight)) == 0U;
   for (uint8_t i = 0U; i < kLineSensorCount; ++i) {
     const uint8_t part = static_cast<uint8_t>(kPartLineLeft << i);
-    if (pulledUpMin_[i] >= config::kCheckOpenRaw) {
-      judge(part, false);
+    if ((failed_ & part) != 0U) {
+      // Unplugged: whatever it read since says nothing.
     } else if (lineMin_[i] < config::kFloorLostMinRaw) {
       judge(part, true);
     } else if (turned) {

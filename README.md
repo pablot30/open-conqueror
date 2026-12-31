@@ -2,7 +2,7 @@
 
 Open-source software for the ELEGOO Conqueror tank, rebuilt from scratch through AI-driven development, with everything we learn published along the way.
 
-> **Status: stage 2, increment 2.** Our UNO firmware drives the robot from a computer or the IR remote, stops safely, and reads the gyro, ultrasonic and battery. Heading hold keeps straight runs within a few centimetres over 2 m, tested on the floor over the robot's own Wi-Fi. Increment 2 passed its [test report](docs/test-reports/2026-11-20-increment-2/README.md) on 2026-11-20. Next: the modes. See the [roadmap](docs/roadmap.md) and the [firmware](firmware/README.md).
+> **Status: stage 2, increment 3.** Our UNO firmware drives the robot from a computer or the IR remote, stops safely, reads the gyro, ultrasonic and battery, turns by an angle and follows a line. Heading hold keeps straight runs within a few centimetres over 2 m, tested on the floor over the robot's own Wi-Fi. Increment 2 passed its [test report](docs/test-reports/2026-11-20-increment-2/README.md) on 2026-11-20. Increment 3, the modes, is under way: moves by angle and line tracking passed their robot checks on 2026-12-29. See the [roadmap](docs/roadmap.md) and the [firmware](firmware/README.md).
 
 ## What's new here
 
@@ -28,6 +28,7 @@ The software is built through AI-driven development, using [Claude Code](https:/
 | [Architecture](docs/architecture.md) | How the software is split across machines, and how each part is built |
 | [Hardware](docs/hardware/README.md) | Parts, pin map, circuits, power, camera board and stock protocol |
 | [Firmware](firmware/README.md) | How to build, test and flash, and the protocol |
+| [Interface comments](docs/coding.md) | How a unit's header describes its interface, and how it's checked |
 | [Tools](docs/tools.md) | What to install, and how to update and remove it |
 | [Novelties](docs/novelties/README.md) | Ideas from this project we haven't found anywhere else |
 | [Research](docs/research/README.md) | Reports written before big decisions |

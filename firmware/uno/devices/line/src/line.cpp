@@ -90,7 +90,7 @@ LinePosition locateLine(const LineReadings& readings, const LineCalibration& cal
 bool FloorWatch::update(const LineReadings& readings, const LineCalibration& calibration) {
   for (uint8_t i = 0U; i < kLineSensorCount; ++i) {
     uint16_t limit = static_cast<uint16_t>(
-        calibration.line[i] - (static_cast<uint16_t>(calibration.line[i] - calibration.floor[i]) / 10U));
+        calibration.line[i] - (static_cast<uint16_t>(calibration.line[i] - calibration.floor[i]) / 4U));
     if (limit < config::kFloorLostMinRaw) {
       limit = config::kFloorLostMinRaw;
     } else if (limit > config::kFloorLostMaxRaw) {

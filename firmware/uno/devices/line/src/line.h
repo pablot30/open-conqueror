@@ -24,13 +24,14 @@ const uint16_t kLineMinContrast = 150U;
 const uint8_t kLineIgnorePercent = 10U;    // below this a sensor sees floor
 const uint8_t kLineSeenPercent = 30U;      // the three together: a line is there
 const uint8_t kLineAllDarkPercent = 70U;   // each of the three: no floor, or a crossing
-// The floor check (S8). Lifted, our sensors read 956 to 1008, and the kit's
-// line 772 to 826 (measured). A sensor counts as seeing nothing from nine
-// tenths of its way from floor to line, but never below or above these, so a
-// faint or a very dark line in the calibration can't move the limit too far.
-const uint16_t kFloorLostMinRaw = 700U;
+// The floor check (S8). Lifted 30 cm, our sensors read about 1017, lifted 2 to
+// 4 cm over a light table as little as 688, and the kit's line 772 to 826
+// (measured). A sensor counts as seeing nothing from three quarters of its way
+// from floor to line, but never below or above these, so a faint or a very
+// dark line in the calibration can't move the limit too far.
+const uint16_t kFloorLostMinRaw = 650U;
 const uint16_t kFloorLostMaxRaw = 900U;
-const uint8_t kFloorLostFrames = 5U;       // this long all three: 0.05 s (proposed)
+const uint8_t kFloorLostFrames = 3U;       // this long all three: 0.03 s (proposed)
 }  // namespace config
 
 struct LineReadings {

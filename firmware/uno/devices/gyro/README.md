@@ -1,6 +1,6 @@
 # gyro
 
-**Layer:** devices. **Version:** in `library.properties`. **Version 0.1.0 was tested on the robot on 2026-11-20,** with `startup`, `gyro_turn` and `heading_hold`, in the [increment 2 test report](../../../../docs/test-reports/2026-11-20-increment-2/README.md). Version 0.2.0 has its own I2C driver, and still needs a robot check.
+**Layer:** devices. **Version:** in `library.properties`. **Version 0.1.0 was tested on the robot on 2026-11-20,** with `startup`, `gyro_turn` and `heading_hold`, in the [increment 2 test report](../../../../docs/test-reports/2026-11-20-increment-2/README.md). Version 0.2.0, with its own I2C driver, passed on 2026-12-31 ([#143](https://github.com/pablot30/open-conqueror/pull/143)).
 
 Turn rate and heading from the MPU6050's Z axis. Calibrates its zero rate over the first second at power-on, starting again if the robot moves, then integrates the heading every frame.
 

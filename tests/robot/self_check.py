@@ -10,7 +10,8 @@ each track turns the robot a little and back. MODE stops it. Each run is skipped
 with --answer <name>=no: healthy, held, lifted, quiet, remote, unplugged."""
 
 QUIET_STOP_S = 0.8  # S3's 0.3 s, plus the Wi-Fi's delays
-REMOTE_WAIT_S = 60.0
+REMOTE_WAIT_S = 180.0
+QUIET_AFTER_S = 5.6  # the left track has power by then, seen on 2026-12-31
 CAMERA = 3  # CheckPhase in firmware/uno/modes/selfcheck/
 LINE_SENSORS = ("left line sensor", "middle line sensor", "right line sensor")
 TRACKS = ("left track", "right track")
@@ -80,11 +81,14 @@ def run(t):
     if wanted(t, "quiet", "Quiet: robot on the floor again. The computer goes quiet halfway. Ready?", ["S3"]):
         from conq.protocol import MODE_CHECK
 
-        t.step("quiet: 3 s of the self-check, then silence")
-        robot.run_mode(MODE_CHECK, 40, 3.0, stop=False)
+        t.step(f"quiet: {QUIET_AFTER_S:.1f} s of the self-check, then silence")
+        since = robot.now()
+        robot.run_mode(MODE_CHECK, 40, QUIET_AFTER_S, stop=False)
         at = robot.now()
         ended = robot.wait_for(lambda: robot.mode_results(at - 0.1), 3.0)
         took = ended[0][0] - at if ended else None
+        t.check("a track had power when the computer went quiet",
+                any(s.left_pwm != 0 or s.right_pwm != 0 for _, s in robot.telemetry(since)), "", ["S3"])
         t.check("stops when the computer goes quiet", took is not None and took <= QUIET_STOP_S,
                 f"{took:.2f} s" if took is not None else "no end reported", ["S3"])
         if not ended:
@@ -99,7 +103,8 @@ def run(t):
             ended = robot.wait_for(lambda: robot.mode_results(since), REMOTE_WAIT_S)
             t.check("MODE stops it", bool(ended) and ended[0][1].result_name == "stopped", "", ["S1"])
 
-    if wanted(t, "unplugged", "Unplugged: switch the robot off, unplug the line sensors (header P7), switch it on "
+    if wanted(t, "unplugged", "Unplugged: switch the robot off, unplug the line sensors (at header P7 or at the "
+                              "sensors' own end), switch it on "
                               "and put it on the floor. Ready?", ["F20"]):
         robot.wait_for(lambda: robot.telemetry(robot.now() - 0.5), 30.0)
         t.wait(3.0)  # the gyro calibrates

@@ -178,7 +178,7 @@ This isn't a blueprint we designed in advance. It grows from what the project ac
 
 **When:** once the processes that guard each change are in place, and the work runs without anyone watching the whole.
 
-**What:** separate the roles: a person who decides, an orchestrator for each working session, builders for whole features, a reviewer from another vendor, and two weekly agents. One searches for what's new, and the other checks the project against its vision and reports. Hard trade-offs go to the person as issues with verified evidence. See [decision 0015](decisions/0015-roles-and-rhythm.md).
+**What:** separate the roles: a person who decides, an orchestrator for each working session, builders for whole features, a reviewer from another vendor, and two weekly agents. One searches for what's new, and the other checks the project against its vision and reports. Hard trade-offs go to the person as issues with verified evidence. See [decision 0015](decisions/0015-roles-and-rhythm.md). Two weeks later we made it lighter: research only on request ([0016](decisions/0016-a-lighter-rhythm.md)), and builders paused ([0017](decisions/0017-who-merges-what.md)).
 
 **Why:** after a month away, the maintainer couldn't tell whether the work still served the goal. Every pull request had passed CI and review, yet the weekly docs check had silently stopped, a feature was split so that untested code headed for `main`, and a test result disagreed with its report. Rules that guard each change don't add up to watching the whole.
 
