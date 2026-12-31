@@ -60,6 +60,11 @@ void followingIsBlue() {  // F8
   CHECK(c.red == 0U && c.green == 0U && c.blue == kMax / 2U);
 }
 
+void scanningIsCyan() {  // F21
+  const Rgb c = oc::ledColor(LedMode::kScanning, 1234U);
+  CHECK(c.red == 0U && c.green == kMax / 2U && c.blue == kMax / 2U);
+}
+
 void checkingShowsEachColour() {  // F20
   const Rgb red = oc::ledColor(LedMode::kChecking, 100U);
   const Rgb green = oc::ledColor(LedMode::kChecking, 600U);
@@ -89,6 +94,7 @@ void runUnitTests() {
   checkingShowsEachColour();
   theReportFlashesOncePerPart();
   followingIsBlue();
+  scanningIsCyan();
   avoidingIsYellow();
   standbyBreathesViolet();
   lowBatteryFlashesRed();

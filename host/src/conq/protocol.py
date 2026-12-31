@@ -13,7 +13,7 @@ from typing import Any
 
 BAUD = 9600
 DONGLE_BAUD = 115200  # the R4's USB goes through its ESP32-S3, which needs this rate
-PROTOCOL_VERSION = 14  # the firmware reports its own in the version message
+PROTOCOL_VERSION = 15  # the firmware reports its own in the version message
 
 STATES = {0: "standby", 1: "driving", 2: "stopped"}
 FAULTS = {0x01: "link timeout", 0x02: "battery low", 0x04: "battery critical", 0x08: "no floor"}
@@ -244,18 +244,22 @@ class LineCalibration:
 MODE_AVOID = 2
 MODE_FOLLOW = 3
 MODE_CHECK = 4  # the self-check (F20, protocol 14)
+MODE_SCAN = 5   # the scan (F21, protocol 15)
 MODE_SPEED = (20, 50)
 MODE_DEFAULT_SPEED = 40
-MODE_NAMES = {MODE_AVOID: "obstacle avoidance", MODE_FOLLOW: "follow", MODE_CHECK: "self-check"}
+MODE_NAMES = {MODE_AVOID: "obstacle avoidance", MODE_FOLLOW: "follow", MODE_CHECK: "self-check", MODE_SCAN: "scan"}
 MODE_PHASES = {MODE_AVOID: {1: "waiting", 2: "driving", 3: "turning left", 4: "looking left", 5: "turning right",
                             6: "looking right", 7: "turning away", 8: "looking ahead"},
                MODE_FOLLOW: {1: "waiting", 2: "following", 3: "searching left", 4: "searching right",
                              5: "facing the object", 6: "looking ahead"},
                MODE_CHECK: {1: "waiting", 2: "checking the sensors", 3: "moving the camera", 4: "left track forward",
-                            5: "left track back", 6: "right track forward", 7: "right track back"}}
+                            5: "left track back", 6: "right track forward", 7: "right track back"},
+               MODE_SCAN: {1: "waiting", 2: "turning, first half", 3: "turning, second half"}}
 MODE_RESULTS = {1: "stopped", 2: "no floor", 3: "no distance: the ultrasonic hears no echoes", 4: "no gyro",
-                5: "stuck", 6: "boxed in", 7: "lost: nothing to follow", 8: "checked"}
+                5: "stuck", 6: "boxed in", 7: "lost: nothing to follow", 8: "checked", 9: "scanned"}
 MODE_CHECKED = 8
+MODE_SCANNED = 9
+SCAN_RANGE_MM = 4000  # what the sensor reports for nothing in range
 
 
 def mode_message(run_id: int, mode: int, speed: int) -> bytes:
@@ -270,13 +274,15 @@ def mode_message(run_id: int, mode: int, speed: int) -> bytes:
 
 @dataclass
 class ModeSample:
-    """{A,seq,mode,phase,distance,filtered}: distances in millimetres, by the last ping and as the mode uses it."""
+    """{A,seq,mode,phase,distance,filtered}: distances in millimetres, by the last ping and as the mode uses it.
+    A scan adds the angle, and its distance is 0 if no echo came since the message before."""
 
     seq: int  # as in LineSample
     mode: int
     phase: int
     distance_mm: int
     filtered_mm: int  # the median of three pings; 0 while there aren't three
+    angle_deg: int | None = None  # a scan's, since it started, positive left
 
     @property
     def phase_name(self) -> str:
@@ -343,6 +349,8 @@ def parse_line_result(values: list[str]) -> LineResult | None:
 
 def parse_mode_sample(values: list[str]) -> ModeSample | None:
     numbers = _numbers(values, 5)
+    if numbers and numbers[1] == MODE_SCAN:
+        numbers = _numbers(values, 6)
     return ModeSample(*numbers) if numbers else None
 
 

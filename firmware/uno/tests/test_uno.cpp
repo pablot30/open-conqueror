@@ -18,6 +18,7 @@ const char kForward[] = "{D,50,50}";
 const char kTurn[] = "{M,7,1,720,45}";      // a long turn to the left
 const char kStraight[] = "{M,8,2,100,50}";  // 10 s forward
 const char kLine[] = "{L,9,35}";
+const char kScan[] = "{A,6,5,40}";
 
 void ready() {
   robot.powerOn();
@@ -26,9 +27,9 @@ void ready() {
 
 // Everything that can keep the robot moving. Each one, once running, has to
 // obey every stop.
-enum class Source { kDrive, kTurn, kStraight, kLine, kRemoteLine, kRemoteArrow };
-const Source kSources[] = {Source::kDrive, Source::kTurn,       Source::kStraight,
-                           Source::kLine,  Source::kRemoteLine, Source::kRemoteArrow};
+enum class Source { kDrive, kTurn, kStraight, kLine, kScan, kRemoteLine, kRemoteArrow };
+const Source kSources[] = {Source::kDrive, Source::kTurn,       Source::kStraight,   Source::kLine,
+                           Source::kScan,  Source::kRemoteLine, Source::kRemoteArrow};
 
 // Runs the robot for this long while the source keeps asking it to move.
 void keepAsking(Source source, uint32_t ms) {
@@ -63,6 +64,10 @@ void start(Source source) {
     case Source::kLine:
       robot.keepSending(kLine);
       untilMoving = 1500U;  // it stands still for a second first
+      break;
+    case Source::kScan:
+      robot.keepSending(kScan);
+      untilMoving = 1500U;
       break;
     case Source::kRemoteLine:
       robot.pressKey(kKeyOne);
@@ -105,7 +110,7 @@ void powersOnWithTheMotorsOff() {  // S5, S4: also after a reset while the compu
 }
 
 void nothingButANeutralArmsIt() {  // S5
-  const char* const messages[] = {"{D,0,50}", "{D,50,0}", kTurn, kStraight, kLine, "{D,0}", "{C}", "{P,90,90}"};
+  const char* const messages[] = {"{D,0,50}", "{D,50,0}", kTurn, kStraight, kLine, kScan, "{D,0}", "{C}", "{P,90,90}"};
   ready();
   for (const char* message : messages) {
     robot.keepSending(message);
@@ -168,7 +173,7 @@ void turnsByTheAngleItIsAsked() {  // F19
 }
 
 void aNewCommandTakesOver() {  // F19, F6, F10
-  const Source modes[] = {Source::kTurn, Source::kStraight, Source::kLine, Source::kRemoteLine};
+  const Source modes[] = {Source::kTurn, Source::kStraight, Source::kLine, Source::kScan, Source::kRemoteLine};
   ready();
   for (Source mode : modes) {
     start(mode);
@@ -230,7 +235,7 @@ void theComputersStopStopsEverything() {  // S1, F4
 }
 
 void silenceStopsWhatTheComputerStarted() {  // S3
-  const Source fromComputer[] = {Source::kDrive, Source::kTurn, Source::kStraight, Source::kLine};
+  const Source fromComputer[] = {Source::kDrive, Source::kTurn, Source::kStraight, Source::kLine, Source::kScan};
   ready();
   for (Source source : fromComputer) {
     start(source);
@@ -285,7 +290,7 @@ void motorsNeverGetMoreThanSixVolts() {  // S10
   robot.keepSending("{D,100,100}");
   robot.run(1000U);
   CHECK(robot.highestVolts > 5.8 && robot.highestVolts < 6.05);  // 1% for the ADC's steps
-  const Source modes[] = {Source::kTurn, Source::kStraight, Source::kLine};
+  const Source modes[] = {Source::kTurn, Source::kStraight, Source::kLine, Source::kScan};
   for (Source mode : modes) {
     start(mode);
     robot.run(4000U);
@@ -329,7 +334,7 @@ void aTurnThatIsHeldGivesUp() {  // S7
 }
 
 void losingTheGyroStopsWhatNeedsIt() {  // F19, F6: turning blind would never end
-  const Source needGyro[] = {Source::kTurn, Source::kLine, Source::kRemoteLine};
+  const Source needGyro[] = {Source::kTurn, Source::kLine, Source::kScan, Source::kRemoteLine};
   ready();
   for (Source source : needGyro) {
     robot.gyroAnswers = true;
@@ -360,6 +365,42 @@ void findsTheLineAndFollowsIt() {  // F6, T5
   CHECK(robot.headingDeg < 15.0 && robot.headingDeg > -15.0);
   CHECK(robot.calibrationsStored == 1);
   CHECK(robot.green > 0U && robot.red == 0U && robot.blue == 0U);
+}
+
+// --- Scan ---
+
+// The numbers in a message, after its letter.
+std::vector<int> numbers(const std::string& message) {
+  std::vector<int> found;
+  for (size_t at = message.find(','); at != std::string::npos; at = message.find(',', at + 1U)) {
+    found.push_back(std::atoi(message.c_str() + at + 1U));
+  }
+  return found;
+}
+
+void scansOnceRoundAndSaysTheAngles() {  // F21, D4
+  ready();
+  robot.lineOnFloor = false;
+  start(Source::kScan);
+  CHECK(robot.red == 0U && robot.green > 0U && robot.blue > 0U);
+  robot.run(4000U);
+  robot.echoes = false;  // {A,seq,mode,phase,distance,filtered,angle}
+  robot.run(300U);
+  CHECK(numbers(robot.messages("A,").back()).at(3) == 0);
+  robot.echoes = true;
+  robot.run(15000U);
+  CHECK(robot.stopped());
+  CHECK(robot.messages("Z,6,5,9").size() == 1U);
+  CHECK(robot.headingDeg > 350.0 && robot.headingDeg < 370.0);
+  const std::vector<std::string> samples = robot.messages("A,");
+  int last = 0;
+  for (const std::string& sample : samples) {
+    const std::vector<int> n = numbers(sample);
+    CHECK(n.size() == 6U && n.at(1) == 5 && n.at(5) >= last - 1 && n.at(5) - last < 15);
+    CHECK(n.at(3) == 0 || n.at(3) == 1000);
+    last = n.back();
+  }
+  CHECK(last > 345);
 }
 
 // --- Timing and reports ---
@@ -450,6 +491,7 @@ const Test kTests[] = {
     TEST(losingTheGyroStopsWhatNeedsIt),
     TEST(drivesOnWithoutTheGyro),
     TEST(findsTheLineAndFollowsIt),
+    TEST(scansOnceRoundAndSaysTheAngles),
     TEST(aHangTripsTheWatchdog),
     TEST(runsAHundredFramesASecond),
     TEST(neverWaitsForTheSerialPort),

@@ -166,7 +166,8 @@ void parsesModes() {  // F7
   CHECK(mode.lineSpeed == 40U);
   CHECK(oc::parseMessage("A,1,3,40").mode == oc::ModeId::kFollow);  // F8
   CHECK(oc::parseMessage("A,1,4,40").mode == oc::ModeId::kCheck);   // F20
-  const char* const bad[] = {"A", "A,1", "A,1,2", "A,0,2,40", "A,256,2,40", "A,1,1,40", "A,1,5,40", "A,1,2,60", "A,1,2,40,1"};
+  CHECK(oc::parseMessage("A,1,5,40").mode == oc::ModeId::kScan);    // F21
+  const char* const bad[] = {"A", "A,1", "A,1,2", "A,0,2,40", "A,256,2,40", "A,1,1,40", "A,1,6,40", "A,1,2,60", "A,1,2,40,1"};
   for (const char* body : bad) {
     CHECK(oc::parseMessage(body).type == CommandType::kInvalid);
   }

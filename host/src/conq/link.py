@@ -22,6 +22,7 @@ from typing import IO, Any, Callable
 from . import network, protocol
 from .protocol import (CheckReport, Health, IrCode, LineCalibration, LineResult, LineSample, LinkStatus, ModeResult,
                        ModeSample, MoveResult, Sensors, Telemetry)
+from .scan import Reading, readings
 
 BOOT_SECONDS = 2.0  # opening the robot's USB port restarts the UNO through the USB chip's DTR line
 DONGLE_READY_S = 30.0  # the dongle may still be finding and joining the robot's network
@@ -30,6 +31,7 @@ DONGLE_USB_IDS = {(0x2341, 0x1002)}  # Arduino UNO R4 WiFi
 RESEND_PERIOD_S = 0.1  # well inside the firmware's 300 ms link timeout
 TURN_TIMEOUT_S = 12.0  # the firmware gives up on a turn after 10 s
 STRAIGHT_EXTRA_S = 2.0  # a straight drive's own time, plus this
+SCAN_TIMEOUT_S = 25.0  # a scan takes about 12 s, and each half may take 10 s
 CHECK_TIMEOUT_S = 20.0  # the self-check takes about 9 s, and up to 12 s with parts that fail
 GYRO_READY_S = 5.0  # after a restart the gyro takes about 1 s to calibrate, longer if the robot is moved
 
@@ -416,6 +418,13 @@ class Robot:
         if result is None or result.result != protocol.MODE_CHECKED:
             return result, None
         return result, next((r for _, r in self.check_reports(since) if r.run_id == result.run_id), None)
+
+    def scan(self) -> tuple[ModeResult | None, list[Reading]]:
+        """Runs a scan (F21): how it ended, and what it saw until then."""
+        since = self.now()
+        result = self.run_mode(protocol.MODE_SCAN, protocol.MODE_DEFAULT_SPEED, SCAN_TIMEOUT_S)
+        time.sleep(0.3)  # the last messages
+        return result, readings([s for _, s in self.mode_samples(since)])
 
     def _keep_running(self, message: bytes, finished: Callable[[float], Any], seconds: float, stop: bool) -> Any:
         since = self.now()

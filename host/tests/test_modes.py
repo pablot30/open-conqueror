@@ -15,7 +15,7 @@ RUN = re.compile(rb"\{A,(\d+),(\d+),(\d+)\}")
 class ModeMessageTests(unittest.TestCase):
     def test_mode_message(self) -> None:  # F7
         self.assertEqual(protocol.mode_message(7, protocol.MODE_AVOID, 40), b"{A,7,2,40}")
-        for run_id, mode, speed in ((0, 2, 40), (256, 2, 40), (1, 1, 40), (1, 5, 40), (1, 2, 19), (1, 2, 51)):
+        for run_id, mode, speed in ((0, 2, 40), (256, 2, 40), (1, 1, 40), (1, 6, 40), (1, 2, 19), (1, 2, 51)):
             with self.assertRaises(ValueError):
                 protocol.mode_message(run_id, mode, speed)
 

@@ -2,7 +2,7 @@
 
 **Layer:** services. **Version:** in `library.properties`. **Not run on the robot yet.**
 
-What the modes that drive by the ultrasonic distance share: starting, staying alive, the reasons to stop, the filtered distance and measured turns. [`avoid`](../../modes/avoid/README.md) and [`follow`](../../modes/follow/README.md) build on it. So does [`selfcheck`](../../modes/selfcheck/README.md), which drives by the gyro but starts, stops and stays alive the same way.
+What the modes that drive by the ultrasonic distance share: starting, staying alive, the reasons to stop, the filtered distance and measured turns. [`avoid`](../../modes/avoid/README.md) and [`follow`](../../modes/follow/README.md) build on it. So do [`scan`](../../modes/scan/README.md), which only measures while it turns, and [`selfcheck`](../../modes/selfcheck/README.md), which drives by the gyro but starts, stops and stays alive the same way.
 
 | | |
 |---|---|
@@ -12,7 +12,7 @@ What the modes that drive by the ultrasonic distance share: starting, staying al
 
 ## How it works
 
-- **Turns** use a `Mover` (F19) of their own, so they are measured with the gyro and report *stuck*. The robot stands still for 0.2 s before each one.
+- **Turns** use a `Mover` (F19) of their own, so they are measured with the gyro and report *stuck*. The robot stands still for 0.2 s before each one. They turn at up to 60 degrees a second, unless the mode asks for another rate.
 - **Measuring** also waits 0.2 s, for old echoes to die away, then takes the median of three new pings. Without three echoes in 0.6 s the distance is 0, which means unknown and never clear.
 - **Ids** work as for moves and line tracking: the same id keeps a run alive, and the id of a finished run is ignored.
 
