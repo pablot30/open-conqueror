@@ -52,6 +52,8 @@ foreach(UNIT_DIR ${UNIT_DIRS})
   endif()
   add_executable(${UNIT}_tests main.cpp ${UNIT_TESTS} ${UNIT_SOURCES})
   target_include_directories(${UNIT}_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${UNIT_INCLUDE_DIRS})
+  # So a test can read a file of examples next to it.
+  target_compile_definitions(${UNIT}_tests PRIVATE OC_UNIT_TESTS_DIR="${UNIT_DIR}/tests")
   if(MSVC)
     target_compile_options(${UNIT}_tests PRIVATE /W4 /WX)
   else()
@@ -59,3 +61,21 @@ foreach(UNIT_DIR ${UNIT_DIRS})
   endif()
   add_test(NAME ${UNIT} COMMAND ${UNIT}_tests)
 endforeach()
+
+# The whole UNO firmware on a simulated robot (firmware/uno/tests/README.md):
+# uno.ino with every unit's logic and hal/board. Only the _hw.cpp files are
+# replaced. It has its own main(), because each test needs a fresh start.
+set(UNO_DIR ${FIRMWARE_DIR}/uno)
+file(GLOB UNO_UNIT_SOURCES CONFIGURE_DEPENDS ${UNO_DIR}/*/*/src/*.cpp)
+list(FILTER UNO_UNIT_SOURCES EXCLUDE REGEX "_hw\\.cpp$")
+file(GLOB UNO_TESTS CONFIGURE_DEPENDS ${UNO_DIR}/tests/*.cpp)
+add_executable(uno_tests ${UNO_TESTS} ${UNO_UNIT_SOURCES})
+# firmware.cpp includes uno.ino, which CMake doesn't know as C++.
+set_property(SOURCE ${UNO_DIR}/tests/firmware.cpp APPEND PROPERTY OBJECT_DEPENDS ${UNO_DIR}/uno.ino)
+target_include_directories(uno_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${UNO_DIR}/tests/hardware ${UNIT_INCLUDE_DIRS})
+if(MSVC)
+  target_compile_options(uno_tests PRIVATE /W4 /WX)
+else()
+  target_compile_options(uno_tests PRIVATE -Wall -Wextra -Wpedantic -Wconversion -Werror)
+endif()
+add_test(NAME uno COMMAND uno_tests)
