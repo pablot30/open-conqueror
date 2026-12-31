@@ -21,3 +21,4 @@ Only the ones that affect just this unit. The project's are in [docs/decisions](
 - 2026-11-12: **No dead band.** Every reading counts, so a slow drift down to 0.5 degrees a second shows up (T4).
 - 2026-11-12: **A failed read keeps the last rate** and marks it as a substitute, and a read gives up after 2 ms rather than hold up the frame. Since 0.2.0, after 1 ms.
 - 2026-12-30: **The driver waits for each transfer,** about 0.1 ms, instead of using an interrupt, so heading hold and turns steer on this frame's rate and not the last one's ([#143](https://github.com/pablot30/open-conqueror/pull/143)).
+- 2026-12-31: **The maintainer kept the wait,** and left the interrupt open for when more devices share the bus or the frame gets much shorter. The [README](README.md#waiting-or-an-interrupt) compares the two.

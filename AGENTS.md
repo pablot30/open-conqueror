@@ -69,7 +69,7 @@ For the reviewer of a pull request. Flag a change that breaks any of these:
 
 - Only the `safety` unit decides what the motors do. Every source of commands (the computer, the IR remote, the MODE button, modes) goes through it.
 - A stop holds until a deliberate new command: a neutral `{D,0,0}`, then drive (S1, S5). Drive commands still expire after 300 ms (S3).
-- Nothing blocks the 10 ms frame (T1, T2): no `delay()`, busy waits or polling loops in units.
+- Nothing blocks the 10 ms frame (T1, T2): no `delay()`, busy waits or polling loops in units. One exception, decided by the maintainer on 2026-12-31: a device unit may wait for a transfer with its chip if a time limit of at most 1 ms ends the wait, and its README says why it waits.
 
 ### Limits
 
