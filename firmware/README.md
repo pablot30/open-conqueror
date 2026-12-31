@@ -98,7 +98,7 @@ Our code is Apache-2.0. The firmware image also contains the Arduino AVR core, i
 | S5 | The driver stays in standby from power-on until a neutral `{D,0,0}` and then a drive command. If the UNO resets mid-drive, resent drive messages don't restart the motors |
 | S6 | Line tracking starts from a stop: the robot stands still for a second before it moves |
 | S7 | A turn that doesn't turn at a quarter of the rate it aims for, at full power, for 1 s, stops and reports *stuck*. Straight drives don't check progress yet |
-| S8 | When all three line sensors read as dark as a line for 0.05 s, any command that drives a track forward stops the robot, wherever it comes from. The stop holds, and until the floor is back only driving backward works. A wide black line across the path stops it too. While tracking a line, that mode's own 0.3 s rule applies instead. Reversing over an edge isn't covered: the sensors are at the front. Not tested on the robot yet |
+| S8 | When all three line sensors read about as dark as a line for 0.03 s, any command that drives a track forward stops the robot, wherever it comes from. The stop holds, and until the floor is back only driving backward works. A wide black line across the path stops it too. While tracking a line, that mode's own 0.3 s rule applies instead. Reversing over an edge isn't covered: the sensors are at the front. On 2026-12-31, with 0.05 s, the robot stopped at a table's edge at 30% but not in time at 50%. The 0.03 s version isn't tested on the robot yet |
 | S9 | Under 7.0 V it reports a low battery. Under 6.4 V it brakes and won't drive until the battery is back above 6.8 V. The reading is filtered over about 0.3 s |
 | S10 | PWM is limited so the motors' average voltage stays at or below 6 V |
 
