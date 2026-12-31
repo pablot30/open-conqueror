@@ -92,8 +92,34 @@ class SafetySupervisor {
   void setTrim(int16_t permille);
 
   /**
-   * Applies the link timeout and the battery cutoff, and works out the
-   * motor output.
+   * Tells the supervisor whether the floor is gone, from the line sensors.
+   *
+   * While it is, a track asked to go forward stops the robot, and like any
+   * stop it holds until a neutral command. Backward still works, to get away
+   * from an edge: the sensors are at the front.
+   *
+   * @param[in] noFloor  True while the line sensors see no floor.
+   *
+   * @return Nothing.
+   *
+   * @req S8
+   *
+   * @timing Call once every frame, before update().
+   */
+  void setNoFloor(bool noFloor) { noFloor_ = noFloor; }
+
+  /**
+   * Whether the floor is gone, as last given to setNoFloor().
+   *
+   * @return True while there is no floor.
+   *
+   * @req S8
+   */
+  bool noFloor() const { return noFloor_; }
+
+  /**
+   * Applies the link timeout, the battery cutoff and the no-floor stop, and
+   * works out the motor output.
    *
    * @param[in] nowMs         Current time, in ms since power-on. It may wrap around.
    * @param[in] pwmLimit      Highest PWM allowed, 0 to 255. Higher values count
@@ -103,7 +129,7 @@ class SafetySupervisor {
    * @return What to send to the motor driver. Each track is within
    *         -pwmLimit to pwmLimit.
    *
-   * @req S3, S9, S10
+   * @req S3, S8, S9, S10
    *
    * @timing Call once every frame, 10 ms. The link timeout is checked only here.
    */
@@ -145,6 +171,7 @@ class SafetySupervisor {
   int8_t rightPercent_ = 0;
   uint32_t lastCommandMs_ = 0U;
   bool linkTimedOut_ = false;
+  bool noFloor_ = false;
   int16_t trimPermille_ = 0;
   bool armed_ = false;  // true once a neutral command has followed the last stop
 };

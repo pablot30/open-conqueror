@@ -36,7 +36,7 @@ CI builds the same image on every pull request and keeps it, with the build repo
 
 ## Protocol
 
-This is protocol version 10. Messages are short text inside braces, at 9600 baud. That's what the stock camera firmware's bridge forwards, so the same messages work over Wi-Fi: over the robot's own network since 2026-11-18, and before that through the [Wi-Fi dongle](dongle/README.md), now parked. The firmware ignores anything outside braces.
+This is protocol version 11. Messages are short text inside braces, at 9600 baud. That's what the stock camera firmware's bridge forwards, so the same messages work over Wi-Fi: over the robot's own network since 2026-11-18, and before that through the [Wi-Fi dongle](dongle/README.md), now parked. The firmware ignores anything outside braces.
 
 **From the computer:**
 
@@ -58,7 +58,7 @@ This is protocol version 10. Messages are short text inside braces, at 9600 baud
 | Message | Meaning |
 |---|---|
 | `{V,version,commit,protocol}` | Firmware version, git commit and protocol version, at startup and on request (D4). The commit ends in `-dirty` if the build had uncommitted changes |
-| `{T,ms,state,left,right,mV,faults}` | Telemetry, 10 times a second. `ms`: time since power-on, modulo 65536. `state`: 0 standby, 1 driving, 2 stopped. `left` and `right`: motor PWM, -255 to 255. `mV`: battery at Vin. `faults`: 1 link timeout, 2 battery low, 4 battery critical |
+| `{T,ms,state,left,right,mV,faults}` | Telemetry, 10 times a second. `ms`: time since power-on, modulo 65536. `state`: 0 standby, 1 driving, 2 stopped. `left` and `right`: motor PWM, -255 to 255. `mV`: battery at Vin. `faults`: 1 link timeout, 2 battery low, 4 battery critical, 8 no floor (S8), added in protocol 11 |
 | `{H,skipped,frame,bstat,e0,e1,...}` | Health, once a second. `skipped`: frames skipped since power-on. `frame`: the longest frame's work since the last health message, in µs (T2). `bstat`: the battery reading's signal status: 0 valid, 1 init, 2 substitute, 3 error, 4 not available. Then each diagnostic event's state, in the order of `EventId` in [diagnostics.h](uno/services/diagnostics/src/diagnostics.h): 0 not tested, 1 prefailed, 2 failed, 3 prepassed, 4 passed. Events today: battery sensor, frame overrun, link timeout, gyro comms, ultrasonic echo |
 | `{G,heading,rate,gstat,dist,dstat,hold,corr}` | Sensors, 4 times a second. `heading`: 0 to 35999 hundredths of a degree since power-on, positive counterclockwise seen from above. `rate`: hundredths of a degree per second. `gstat`: the gyro's signal status, *init* until it has calibrated. `dist`: the ultrasonic distance in millimetres, meaningful only when `dstat` is 0 (valid); the last valid distance when 2 (substitute), and 0 otherwise. `dstat`: its signal status. `hold`: heading hold: 0 off (not a straight run), 1 holding, 2 holding on a substitute gyro reading, 3 no gyro, so no correction. `corr`: its correction in tenths of a percent, positive turning left. Protocols 3 and 4 had the first three fields, protocol 5 the first five |
 | `{K,address,command,kind}` | An IR remote event. `kind` 0: a key's code (`address` is the frame's first two bytes, `command` its third), 1: that key's repeat code, sent once per hold, 2: a burst of pulses that couldn't be read (`address` is the pulse count), 3: the held key stopped sending codes and the robot stopped |
@@ -98,6 +98,7 @@ Our code is Apache-2.0. The firmware image also contains the Arduino AVR core, i
 | S5 | The driver stays in standby from power-on until a neutral `{D,0,0}` and then a drive command. If the UNO resets mid-drive, resent drive messages don't restart the motors |
 | S6 | Line tracking starts from a stop: the robot stands still for a second before it moves |
 | S7 | A turn that doesn't turn at a quarter of the rate it aims for, at full power, for 1 s, stops and reports *stuck*. Straight drives don't check progress yet |
+| S8 | When all three line sensors read about as dark as a line for 0.03 s, any command that drives a track forward stops the robot, wherever it comes from. The stop holds, and until the floor is back only driving backward works. A wide black line across the path stops it too. While tracking a line, that mode's own 0.3 s rule applies instead. Reversing over an edge isn't covered: the sensors are at the front. On 2026-12-31, with 0.05 s, the robot stopped by itself at a table's edge at 30%, and in two of three runs at 50%. In the other a hand caught it, perhaps too early. It wobbled at the edge at 50%, so the margin is thin. The 0.03 s version isn't tested on the robot yet |
 | S9 | Under 7.0 V it reports a low battery. Under 6.4 V it brakes and won't drive until the battery is back above 6.8 V. The reading is filtered over about 0.3 s |
 | S10 | PWM is limited so the motors' average voltage stays at or below 6 V |
 

@@ -21,6 +21,6 @@ Two loops. The outer one asks for a turn rate proportional to the line's positio
 
 ## When it stops
 
-A stop from anywhere, the link timeout (only if the computer started it), no line after both searches, all three sensors dark for 0.3 s (lifted, or past an edge), too little contrast, the gyro failing, or a turn that doesn't turn. A line across the path is dark for about 0.2 s, so it passes. This isn't S8: it only works in this mode, and a table's edge hasn't been tested.
+A stop from anywhere, the link timeout (only if the computer started it), no line after both searches, all three sensors dark for 0.3 s (lifted, or past an edge), too little contrast, the gyro failing, or a turn that doesn't turn. A line across the path is dark for about 0.2 s, so it passes. This rule replaces the supervisor's faster floor check (S8) while this mode runs, because that one stops on a line across the path. A run doesn't start without a floor. A table's edge hasn't been tested.
 
 Test this unit on its own with `python scripts/dev.py test linefollow`.

@@ -228,7 +228,37 @@ void reportsTheCommandedTracks() {
   CHECK(drive.commandedLeft() == 0 && drive.commandedRight() == 0);
 }
 
+void noFloorStopsForwardAndTurns() {  // S8
+  const int8_t commands[][2] = {{40, 40}, {-40, 40}, {40, -40}, {0, 40}};
+  for (const auto& command : commands) {
+    SafetySupervisor drive = armedAt(0U);
+    drive.drive(command[0], command[1], 0U);
+    drive.update(0U, 200U, true);
+    drive.setNoFloor(true);
+    const MotorOutput output = drive.update(10U, 200U, true);
+    CHECK(output.enabled && output.left == 0 && output.right == 0);
+    drive.setNoFloor(false);  // put back on the floor
+    drive.drive(command[0], command[1], 20U);
+    CHECK(drive.update(20U, 200U, true).right == 0);  // S1: the stop holds
+    drive.drive(0, 0, 30U);
+    drive.drive(command[0], command[1], 30U);
+    CHECK(drive.update(30U, 200U, true).right != 0);
+  }
+}
+
+void withoutAFloorItOnlyBacksAway() {  // S8
+  SafetySupervisor drive = armedAt(0U);
+  drive.setNoFloor(true);
+  drive.drive(-40, -40, 10U);
+  const MotorOutput back = drive.update(10U, 200U, true);
+  CHECK(back.left < 0 && back.right < 0);
+  drive.drive(40, 40, 20U);
+  CHECK(drive.update(20U, 200U, true).left == 0);
+}
+
 void runUnitTests() {
+  noFloorStopsForwardAndTurns();
+  withoutAFloorItOnlyBacksAway();
   startsInStandby();
   stopBeforeDriveStaysInStandby();
   drivesScaledToLimit();

@@ -3,7 +3,9 @@
 REQUIREMENTS = ["F4", "S1", "S3", "S4", "S5"]
 MOVES = True
 SETUP = """Robot on a table or the floor with room to move about 10 cm each way,
-or with the tracks lifted. USB connected, switch on Upload, main power on."""
+or with the tracks lifted and a light card right under the line sensors, at
+the front: without a floor the robot won't drive forward (S8).
+USB connected, switch on Upload, main power on."""
 BRIEF = """The robot drives forward for half a second and is stopped by command, then
 backward for half a second and stopped by going quiet on the link, then it
 returns. Between moves the computer keeps sending a 1% drive command, which
