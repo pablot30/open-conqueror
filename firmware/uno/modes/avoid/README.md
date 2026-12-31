@@ -24,6 +24,6 @@ A stop from anywhere, the link timeout (only if the computer started it), no flo
 
 **Known gaps.** An upright smooth wall at an angle can read as clear, and then nothing notices that the robot pushes against it. Objects lower than the sensor, or beside its beam, aren't seen.
 
-**On our robot, 2026-12-31** (40% speed, hard floor; [results](https://github.com/pablot30/open-conqueror/pull/145#issuecomment-8260285319)): it found its way out of a corner and a 50 cm wide dead end. In the corner it lightly touched the board beside it, 11 cm away, while turning on the spot. A board leaning back like a ramp wasn't seen, and the robot started to climb it. A cushion was seen from 77 cm, though cloth can also give no echo.
+**On our robot, 2026-12-31** (40% speed, hard floor; [results](https://github.com/pablot30/open-conqueror/pull/145#issuecomment-8260285319)): it found its way out of a corner and a 50 cm wide dead end. In the corner it lightly touched the board beside it, 11 cm away, while turning on the spot. The maintainer accepts that: backing up first would mean driving where no sensor looks. A board leaning back like a ramp wasn't seen, and the robot started to climb it. A cushion was seen from 77 cm, though cloth can also give no echo.
 
 Test this unit on its own with `python scripts/dev.py test avoid`.
