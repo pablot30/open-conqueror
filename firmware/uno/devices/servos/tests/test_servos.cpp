@@ -76,6 +76,24 @@ void speedZeroJumps() {
   CHECK(ramp.tilt() == 180U);
 }
 
+void anAbsurdSpeedJumpsInsteadOfOverflowing() {  // F14
+  ServoRamp ramp;
+  ramp.setTarget(0U, 180U, 65535U);
+  CHECK(ramp.update(0U) == Action::kWrite);
+  CHECK(ramp.pan() == 0U);
+  CHECK(ramp.tilt() == 180U);
+}
+
+void crossesTheWholeRangeBothWays() {  // F14: the largest numbers the 16-bit ramp holds
+  ServoRamp ramp;
+  ramp.setTarget(0U, 180U, 0U);
+  ramp.update(0U);
+  ramp.setTarget(180U, 0U, 100U);
+  CHECK(runUntilSettled(ramp, 1U) == 180U);
+  CHECK(ramp.pan() == 180U);
+  CHECK(ramp.tilt() == 0U);
+}
+
 void aNewTargetContinuesFromTheCurrentAngle() {
   ServoRamp ramp;
   ramp.setTarget(180U, 90U, kSpeed);
@@ -133,6 +151,8 @@ void runUnitTests() {
   reachesTheTargetWithoutOvershooting();
   takesTheRightNumberOfFrames();
   speedZeroJumps();
+  anAbsurdSpeedJumpsInsteadOfOverflowing();
+  crossesTheWholeRangeBothWays();
   aNewTargetContinuesFromTheCurrentAngle();
   releasesAfterSettling();
   aMoveToWhereItIsStillWritesOnce();

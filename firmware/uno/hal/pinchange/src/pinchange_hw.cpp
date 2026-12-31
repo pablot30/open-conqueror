@@ -1,7 +1,7 @@
 // The PCINT0 vector. Written for the ATmega328P: PCICR bit 0 enables the
 // port B group, PCMSK0 selects pins, and PINB holds the pin levels
 // (datasheet, "External interrupts"). Timer0 stays with millis() and the
-// motor PWM, and Timer1 with the Servo library: no timer is used here.
+// motor PWM, and Timer1 with the camera servos: no timer is used here.
 #include <Arduino.h>
 
 #include "pinchange.h"

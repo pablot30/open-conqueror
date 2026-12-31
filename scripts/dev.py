@@ -54,7 +54,7 @@ LAYERS = ("modes", "services", "devices", "hal")
 # (docs/tools.md). size_limits: whether T8 applies.
 TARGETS: dict[str, dict[str, Any]] = {
     "uno": {"fqbn": "arduino:avr:uno", "platform": ("arduino:avr", "1.8.8"),
-            "libraries": [("Servo", "1.3.0")], "cppcheck_platform": "avr8", "size_limits": True},
+            "libraries": [], "cppcheck_platform": "avr8", "size_limits": True},
     "dongle": {"fqbn": "arduino:renesas_uno:unor4wifi", "platform": ("arduino:renesas_uno", "1.6.0"),
                "libraries": [], "cppcheck_platform": "unix32", "size_limits": False},
 }
