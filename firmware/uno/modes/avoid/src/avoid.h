@@ -11,7 +11,7 @@
 namespace oc {
 
 namespace config {
-// All proposed: tested only on the simulated robot in the unit tests.
+// All proposed: chosen on the simulated robot, and partly tested on ours (README).
 const uint16_t kAvoidNearMm = 200U;       // stops when something is nearer
 const uint16_t kAvoidBlockedMm = 250U;    // a side nearer than this is blocked
 const uint16_t kAvoidClearerByMm = 50U;   // worth turning back to the left for
