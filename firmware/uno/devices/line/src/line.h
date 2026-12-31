@@ -94,6 +94,9 @@ bool decodeLineCalibration(const uint8_t record[kLineRecordSize], LineCalibratio
 namespace line_hw {
 // Three ADC readings, about 0.35 ms together.
 LineReadings read();
+// The same with the UNO's own pull-ups on, for the self-check (F20): an input
+// with nothing connected then reads close to 1023 instead of floating.
+LineReadings readPulledUp();
 bool load(LineCalibration& calibration);
 // Starts storing a calibration. One EEPROM byte takes 3.4 ms, so update()
 // writes at most one a frame and never waits (T2).

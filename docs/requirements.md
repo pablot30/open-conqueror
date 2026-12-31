@@ -55,7 +55,7 @@ Each requirement is in exactly one row. `python scripts/dev.py trace --increment
 | ID | Requirement | Stage | How we check |
 |---|---|---|---|
 | F9 | **MODE button** only stops the robot, whatever it's doing (S1), and never starts a mode, so it stays usable as an emergency stop. Modes start from the IR remote (F10) or the computer tool (F11). This is the rule for now, and can be revisited | 2 | Press it in every mode, and with the robot stopped |
-| F10 | **IR remote:** arrows drive, OK stops, and 1 to 3 select modes | 2 | Use each key |
+| F10 | **IR remote:** arrows drive, OK stops, 1 to 3 select modes, and 4 starts the self-check | 2 | Use each key |
 | F11 | **Computer tool:** driving, mode selection, camera pan and tilt, LED brightness, and live sensor readings | 2 | Use each function |
 | F12 | **Web control page:** eight-direction driving, mode buttons, live video, resolution, camera pan and tilt, LED brightness | 3 | Use each function from a phone and a computer |
 
@@ -66,7 +66,7 @@ Each requirement is in exactly one row. `python scripts/dev.py trace --increment
 | F13 | Calibrate the gyro at power-on, with the robot standing still | 2 | Watch the startup |
 | F14 | Centre the camera servos at power-on | 2 | Watch the startup |
 | F15 | Show a low battery by flashing the LED red | 2 | Run it from a bench supply turned down to the threshold |
-| F20 | **Self-check:** on command, the robot checks each part it can: gyro, ultrasonic, line sensors, camera servos, LED, battery, and each track with a short turn confirmed by the gyro. It reports what passed and what failed, to the computer and on the LED | 2 | Run it, then unplug a sensor and run it again |
+| F20 | **Self-check:** on command, the robot checks each part it can: gyro, ultrasonic, line sensors, battery, and each track with a short turn confirmed by the gyro. It reports what passed, what failed and what it couldn't test, to the computer and on the LED. The camera servos and the LED give no feedback, so it shows them working for a person to judge | 2 | Run it, then unplug a sensor and run it again |
 | F21 | **Scan:** the robot spins once on the spot, slowly, and reports the distance at each heading, so the computer can draw its surroundings | 2 | Place boxes at known angles and distances, and compare |
 
 ### Camera board

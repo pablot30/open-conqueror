@@ -21,6 +21,7 @@
 #include <pinchange.h>
 #include <safety.h>
 #include <scheduler.h>
+#include <selfcheck.h>
 #include <selfdrive.h>
 #include <servos.h>
 #include <ultrasonic.h>
@@ -42,8 +43,9 @@ namespace {
 // 10 adds line tracking: its messages, and fewer of the others while it runs;
 // 11 adds "no floor" (8) to telemetry's faults;
 // 12 adds the modes that drive by distance: {A} both ways, and {Z};
-// 13 adds follow to them.
-const int32_t kProtocolVersion = 13;
+// 13 adds follow to them;
+// 14 adds the self-check: mode 4 in {A} and {Z}, and its report {Q}.
+const int32_t kProtocolVersion = 14;
 
 // Periodic work, in frames of 10 ms. Phases keep messages apart.
 const uint32_t kBatteryEveryFrames = 2U;     // 20 ms
@@ -82,6 +84,10 @@ oc::Mover mover;
 oc::LineFollower lineFollower;
 oc::Avoider avoider;
 oc::Follower follower;
+oc::SelfCheck checker;
+bool checkPending = false;      // its report still has to be sent
+bool checkOnLed = false;        // and is being shown on the LED
+uint32_t checkDoneMs = 0U;
 oc::LineCalibration lineCalibration = {{0U, 0U, 0U}, {0U, 0U, 0U}};  // the stored one (T5)
 bool lineCalibrated = false;
 oc::LineReadings lineReadings = {{0U, 0U, 0U}};  // this frame's
@@ -217,7 +223,9 @@ void sendIr(uint16_t address, uint8_t command, int32_t kind) {
   send(message);
 }
 
-bool modeActive() { return lineFollower.active() || avoider.active() || follower.active(); }
+bool modeActive() {
+  return lineFollower.active() || avoider.active() || follower.active() || checker.active();
+}
 
 // Another command takes over from whatever is running.
 void cancelRuns() {
@@ -225,6 +233,7 @@ void cancelRuns() {
   lineFollower.cancel();
   avoider.cancel();
   follower.cancel();
+  checker.cancel();
 }
 
 // A key on the remote starts a mode. S6: it starts from a stop, whatever was
@@ -261,6 +270,12 @@ void applyRemote(const oc::RemoteRequest& request, uint32_t nowMs) {
     if (!follower.active() && !safety.noFloor()) {
       prepareLocalStart(nowMs);
       follower.startLocal(oc::config::kSelfDriveDefaultSpeedPercent, nowMs);
+    }
+  } else if (request.action == oc::RemoteAction::kStartCheck) {
+    // Without a floor too: it then checks everything but the tracks.
+    if (!checker.active()) {
+      prepareLocalStart(nowMs);
+      checker.startLocal(0U, nowMs);
     }
   } else {
     // Nothing to do.
@@ -318,21 +333,23 @@ void handle(const oc::Command& command, uint32_t nowMs) {
     case oc::CommandType::kLine:
       if (!lineFollower.active() && safety.noFloor()) {
         lineReport = {true, command.lineId, oc::LineResult::kNoFloor};  // S8: it starts by turning
-      } else if (!mover.active() && !avoider.active() && !follower.active()) {
+      } else if (!mover.active() && !avoider.active() && !follower.active() && !checker.active()) {
         lineFollower.request(command.lineId, command.lineSpeed, nowMs);  // a new run, or a resend (S3)
       }
       break;
     case oc::CommandType::kMode:
-      if (!modeActive() && safety.noFloor()) {
+      if (!modeActive() && safety.noFloor() && (command.mode != oc::ModeId::kCheck)) {
         modeReport = {true, command.lineId, command.mode, oc::ModeResult::kNoFloor};
       } else if (mover.active() || lineFollower.active()) {
         // Something else is running, and only a drive or a stop ends it.
-      } else if ((command.mode == oc::ModeId::kAvoid) && !follower.active()) {
+      } else if ((command.mode == oc::ModeId::kAvoid) && !follower.active() && !checker.active()) {
         avoider.request(command.lineId, command.lineSpeed, nowMs);
-      } else if ((command.mode == oc::ModeId::kFollow) && !avoider.active()) {
+      } else if ((command.mode == oc::ModeId::kFollow) && !avoider.active() && !checker.active()) {
         follower.request(command.lineId, command.lineSpeed, nowMs);
+      } else if ((command.mode == oc::ModeId::kCheck) && !avoider.active() && !follower.active()) {
+        checker.request(command.lineId, command.lineSpeed, nowMs);
       } else {
-        // The other mode is running.
+        // Another mode is running.
       }
       break;
     case oc::CommandType::kCalibration:
@@ -511,8 +528,26 @@ void sendMode(uint32_t frames, oc::ModeId mode, const oc::SelfDrive& run) {
   send(message);
 }
 
+// {Q,id,failed,untested,left,right}: the self-check's report (F20), just
+// before its {Z}. Two sets of CheckPart bits, then the power in percent that
+// turned the robot with each track. Returns whether it was sent.
+bool sendCheckReport() {
+  oc::MessageWriter message('Q');
+  message.field(static_cast<int32_t>(checker.id()));
+  message.field(static_cast<int32_t>(checker.failed()));
+  message.field(static_cast<int32_t>(checker.untested()));
+  message.field(static_cast<int32_t>(checker.leftPercent()));
+  message.field(static_cast<int32_t>(checker.rightPercent()));
+  message.finish();
+  return send(message);
+}
+
 // {Z,id,mode,result}: once, when such a mode ends. result is a ModeResult.
 void sendModeReport() {
+  if (checkPending) {
+    checkPending = !sendCheckReport();
+    return;
+  }
   if (!modeReport.pending) {
     return;
   }
@@ -526,11 +561,35 @@ void sendModeReport() {
   }
 }
 
-// The modes that drive by distance (F7, F8). Like a move, they ask the safety
-// supervisor for tracks or a stop.
-void updateModes(uint32_t nowMs) {
+// One frame of the self-check (F20). Kept out of line: inlined into the whole
+// frame, it takes 334 bytes more flash (measured 2026-12-30, T8).
+__attribute__((noinline)) oc::ModeStep updateCheck(const oc::ModeInput& input, bool driveAllowed) {
+  oc::CheckInput parts;
+  parts.driveAllowed = driveAllowed;
+  parts.batteryOk = (battery.level() == oc::BatteryLevel::kOk) &&
+                    (diagnostics.status(oc::EventId::kBatterySensor) == oc::EventStatus::kPassed);
+  parts.lines = lineReadings;
+  parts.pulledUp = checker.wantsPulledUp() ? oc::line_hw::readPulledUp() : lineReadings;
+  const oc::ModeStep step = checker.update(input, parts);
+  uint8_t pan = 0U;
+  uint8_t tilt = 0U;
+  if (checker.camera(pan, tilt)) {
+    servoRamp.setTarget(pan, tilt, oc::config::kServoDefaultSpeedDps);
+  }
+  if (step.result == oc::ModeResult::kChecked) {
+    checkPending = true;
+    checkOnLed = true;
+    checkDoneMs = input.nowMs;
+  }
+  return step;
+}
+
+// The modes that drive by distance (F7, F8), and the self-check. Like a move,
+// they ask the safety supervisor for tracks or a stop.
+void updateModes(uint32_t nowMs, bool driveAllowed) {
   const bool avoiding = avoider.active();
-  if (avoiding || follower.active()) {
+  const bool checking = checker.active();
+  if (avoiding || checking || follower.active()) {
     oc::ModeInput input;
     input.nowMs = nowMs;
     input.driving = (safety.state() == oc::DriveState::kDriving);
@@ -542,7 +601,8 @@ void updateModes(uint32_t nowMs) {
     input.distanceMm = ranger.lastDistanceMm();
     // Until a failed sensor has healed, its distance can't be used.
     input.ranging = diagnostics.inhibited(oc::kInhibitRanging) ? oc::SignalStatus::kError : distance.status;
-    const oc::ModeStep step = avoiding ? avoider.update(input) : follower.update(input);
+    const oc::ModeStep step = checking ? updateCheck(input, driveAllowed)
+                                       : (avoiding ? avoider.update(input) : follower.update(input));
     if (step.drive) {
       safety.drive(step.left, step.right, step.commandMs);
     }
@@ -550,7 +610,9 @@ void updateModes(uint32_t nowMs) {
       safety.stop();
     }
     if (step.result != oc::ModeResult::kNone) {
-      if (avoiding) {
+      if (checking) {
+        modeReport = {true, checker.id(), oc::ModeId::kCheck, step.result};
+      } else if (avoiding) {
         modeReport = {true, avoider.id(), oc::ModeId::kAvoid, step.result};
       } else {
         modeReport = {true, follower.id(), oc::ModeId::kFollow, step.result};
@@ -647,6 +709,9 @@ oc::LedMode ledMode() {
   if (follower.active()) {
     return oc::LedMode::kFollowing;
   }
+  if (checker.active()) {
+    return oc::LedMode::kChecking;
+  }
   if (safety.state() == oc::DriveState::kDriving) {
     return oc::LedMode::kDriving;
   }
@@ -654,7 +719,16 @@ oc::LedMode ledMode() {
 }
 
 void updateLed(uint32_t nowMs) {
-  const oc::Rgb color = oc::ledColor(ledMode(), nowMs);
+  // The self-check's report comes before a low battery's flashing, which it
+  // includes, but not before a critical one's or anything new.
+  if (modeActive() || (safety.state() == oc::DriveState::kDriving) ||
+      ((nowMs - checkDoneMs) >= oc::config::kLedReportMs)) {
+    checkOnLed = false;
+  }
+  const oc::LedMode mode = ledMode();
+  const oc::Rgb color = (checkOnLed && (mode != oc::LedMode::kBatteryCritical))
+                            ? oc::ledReport(checker.failed(), checker.untested(), nowMs - checkDoneMs)
+                            : oc::ledColor(mode, nowMs);
   if (!(color == ledShown)) {
     oc::led_hw::show(color);
     ledShown = color;
@@ -705,7 +779,7 @@ void runFrame(uint32_t frames, uint32_t nowMs) {
   safety.setNoFloor(noFloor && !lineFollower.active());
   updateMover(nowMs);
   updateLineFollower(nowMs);
-  updateModes(nowMs);
+  updateModes(nowMs, driveAllowed);
   updateHeadingHold();
   lastOutput = safety.update(nowMs, battery.pwmLimit(), driveAllowed);
   oc::board::setMotors(lastOutput.enabled, lastOutput.left, lastOutput.right);
@@ -732,6 +806,8 @@ void runFrame(uint32_t frames, uint32_t nowMs) {
       sendMode(frames, oc::ModeId::kAvoid, avoider);
     } else if (follower.active()) {
       sendMode(frames, oc::ModeId::kFollow, follower);
+    } else if (checker.active()) {
+      sendMode(frames, oc::ModeId::kCheck, checker);
     } else {
       sendLine(frames);
     }

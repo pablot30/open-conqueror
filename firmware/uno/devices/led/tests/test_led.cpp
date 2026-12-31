@@ -60,9 +60,34 @@ void followingIsBlue() {  // F8
   CHECK(c.red == 0U && c.green == 0U && c.blue == kMax / 2U);
 }
 
+void checkingShowsEachColour() {  // F20
+  const Rgb red = oc::ledColor(LedMode::kChecking, 100U);
+  const Rgb green = oc::ledColor(LedMode::kChecking, 600U);
+  const Rgb blue = oc::ledColor(LedMode::kChecking, 1100U);
+  CHECK(red.red > 0U && red.green == 0U && red.blue == 0U);
+  CHECK(green.red == 0U && green.green > 0U && green.blue == 0U);
+  CHECK(blue.red == 0U && blue.green == 0U && blue.blue > 0U);
+}
+
+void theReportFlashesOncePerPart() {  // F20
+  const uint8_t failed = 0x02U;
+  const uint8_t untested = 0x80U;
+  for (uint32_t part = 0U; part < 8U; ++part) {
+    const Rgb lit = oc::ledReport(failed, untested, (part * 1000U) + 100U);
+    const Rgb gap = oc::ledReport(failed, untested, (part * 1000U) + 600U);
+    CHECK((lit.red > 0U) == ((part == 1U) || (part == 7U)));  // red, and yellow
+    CHECK((lit.green > 0U) == (part != 1U));
+    CHECK(gap.red == 0U && gap.green == 0U && gap.blue == 0U);
+  }
+  const Rgb after = oc::ledReport(0xFFU, 0U, 8000U);
+  CHECK(after.red == 0U && after.green == 0U);
+}
+
 }  // namespace
 
 void runUnitTests() {
+  checkingShowsEachColour();
+  theReportFlashesOncePerPart();
   followingIsBlue();
   avoidingIsYellow();
   standbyBreathesViolet();

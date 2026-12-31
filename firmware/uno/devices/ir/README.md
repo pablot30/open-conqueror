@@ -2,11 +2,11 @@
 
 **Layer:** devices. **Version:** in `library.properties`. **First run on the robot on 2026-11-15:** our remote's codes were recorded, and the arrows drove the robot with its tracks lifted.
 
-The IR remote: the receiver on D9, a decoder for NEC-style frames, the table of our remote's keys, and the logic that turns the arrow keys into driving. Arrows drive while held and stop 300 ms after the last code. OK stops, and the stop holds. Key 2 starts obstacle avoidance, key 3 follow, and key 1 line tracking.
+The IR remote: the receiver on D9, a decoder for NEC-style frames, the table of our remote's keys, and the logic that turns the arrow keys into driving. Arrows drive while held and stop 300 ms after the last code. OK stops, and the stop holds. Key 2 starts obstacle avoidance, key 3 follow, key 4 the self-check, and key 1 line tracking.
 
 | | |
 |---|---|
-| **Requirements** | F10 (arrows, OK, keys 1 to 3), S2 (OK stops without Wi-Fi), S3 (the 300 ms release), S5 (a stop is only undone by a deliberate command), T2 |
+| **Requirements** | F10 (arrows, OK, keys 1 to 4), F20, S2 (OK stops without Wi-Fi), S3 (the 300 ms release), S5 (a stop is only undone by a deliberate command), T2 |
 | **Interface** | `decodeNec(widthsUs, count)`; `keyFor(code)` and `lookupKey(table, n, code)`; `RemoteDriver`: `onKey(key, nowMs)`, `onRepeat(nowMs)`, `update(nowMs)` returning a `RemoteRequest`; `ir_hw::begin()`, `ir_hw::takeFrame(widths, count)` in `ir_hw.cpp` |
 | **Unit tests** | `tests/test_ir.cpp`: the decoder on recorded-style timing lists, the key table, and driving with the safety supervisor (`tests/uses.txt`). `_hw.cpp` only builds for the board |
 | **Monitors** | None. A remote nobody presses isn't a fault. Frames the decoder can't read are reported in the `{K,...}` message, so a remote that speaks another protocol shows up |
@@ -14,7 +14,7 @@ The IR remote: the receiver on D9, a decoder for NEC-style frames, the table of 
 
 ## Our remote's codes
 
-The key table is in one marked place, `src/ir_keys.cpp`. It holds the codes of the remote that came with our kit, recorded on the robot on 2026-11-15; keys 4 to 6 are recorded there too, for later. A key not in the table does nothing. To record another remote, with the robot on a table and the Upload-Cam switch on Upload:
+The key table is in one marked place, `src/ir_keys.cpp`. It holds the codes of the remote that came with our kit, recorded on the robot on 2026-11-15; keys 5 and 6 are recorded there too, for later. A key not in the table does nothing. To record another remote, with the robot on a table and the Upload-Cam switch on Upload:
 
 ```
 conq ir record            # asks for each key and prints the lines to paste

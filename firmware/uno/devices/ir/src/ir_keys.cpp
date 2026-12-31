@@ -14,7 +14,7 @@ namespace oc {
 // reports it; the command is the third byte.
 //
 // Recorded for the mode keys, not used yet (address 0xFF00):
-// 4: 0x0C, 5: 0x18, 6: 0x5E.
+// 5: 0x18, 6: 0x5E.
 // ===========================================================================
 namespace {
 const KeyEntry kKeyTable[] = {
@@ -26,6 +26,7 @@ const KeyEntry kKeyTable[] = {
     {Key::kOne, 0xFF00U, 0x16U, true},
     {Key::kTwo, 0xFF00U, 0x19U, true},
     {Key::kThree, 0xFF00U, 0x0DU, true},
+    {Key::kFour, 0xFF00U, 0x0CU, true},
 };
 }  // namespace
 // ===========================================================================

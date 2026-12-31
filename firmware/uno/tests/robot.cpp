@@ -291,6 +291,7 @@ LineReadings read() {
   }
   return readings;
 }
+LineReadings readPulledUp() { return read(); }  // plugged in, on a floor
 bool load(LineCalibration&) { return false; }  // a robot that was never calibrated
 void store(const LineCalibration&) { ++robot.calibrationsStored; }
 void update() {}

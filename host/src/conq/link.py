@@ -20,8 +20,8 @@ from pathlib import Path
 from typing import IO, Any, Callable
 
 from . import network, protocol
-from .protocol import (Health, IrCode, LineCalibration, LineResult, LineSample, LinkStatus, ModeResult, ModeSample,
-                       MoveResult, Sensors, Telemetry)
+from .protocol import (CheckReport, Health, IrCode, LineCalibration, LineResult, LineSample, LinkStatus, ModeResult,
+                       ModeSample, MoveResult, Sensors, Telemetry)
 
 BOOT_SECONDS = 2.0  # opening the robot's USB port restarts the UNO through the USB chip's DTR line
 DONGLE_READY_S = 30.0  # the dongle may still be finding and joining the robot's network
@@ -30,6 +30,7 @@ DONGLE_USB_IDS = {(0x2341, 0x1002)}  # Arduino UNO R4 WiFi
 RESEND_PERIOD_S = 0.1  # well inside the firmware's 300 ms link timeout
 TURN_TIMEOUT_S = 12.0  # the firmware gives up on a turn after 10 s
 STRAIGHT_EXTRA_S = 2.0  # a straight drive's own time, plus this
+CHECK_TIMEOUT_S = 20.0  # the self-check takes about 9 s, and up to 12 s with parts that fail
 GYRO_READY_S = 5.0  # after a restart the gyro takes about 1 s to calibrate, longer if the robot is moved
 
 
@@ -257,6 +258,11 @@ class Robot:
                   for m in self.received(since, "Z")]
         return [(t, result) for t, result in parsed if result is not None]
 
+    def check_reports(self, since: float = 0.0) -> list[tuple[float, CheckReport]]:
+        parsed = [(m.t, protocol.parse_check_report(protocol.parse_message(m.body)[1]))
+                  for m in self.received(since, "Q")]
+        return [(t, report) for t, report in parsed if report is not None]
+
     def latest(self) -> Telemetry | None:
         samples = self.telemetry()
         return samples[-1][1] if samples else None
@@ -402,6 +408,14 @@ class Robot:
             return next((r for _, r in self.mode_results(since) if r.run_id == run_id), None)
 
         return self._keep_running(protocol.mode_message(run_id, mode, speed), finished, seconds, stop)
+
+    def self_check(self) -> tuple[ModeResult | None, CheckReport | None]:
+        """Runs the self-check (F20): how it ended, and its report if it finished."""
+        since = self.now()
+        result = self.run_mode(protocol.MODE_CHECK, protocol.MODE_DEFAULT_SPEED, CHECK_TIMEOUT_S)
+        if result is None or result.result != protocol.MODE_CHECKED:
+            return result, None
+        return result, next((r for _, r in self.check_reports(since) if r.run_id == result.run_id), None)
 
     def _keep_running(self, message: bytes, finished: Callable[[float], Any], seconds: float, stop: bool) -> Any:
         since = self.now()

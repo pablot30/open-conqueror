@@ -251,6 +251,43 @@ def cmd_mode(args: argparse.Namespace) -> int:
     return output(args, data, text + link_note(robot))
 
 
+CHECK_HINTS = {
+    "battery": "low, or its reading is wrong: see `conq status`, and charge it",
+    "gyro": "it doesn't answer, is frozen, or the robot was moved while it stood still",
+    "ultrasonic": "no echoes: check its plug, and that it doesn't face cloth",
+    "line sensor": "nothing is connected, or it never saw a light floor",
+    "track": "it didn't turn the robot the right way: check its motor's plug and that nothing holds it",
+}
+
+
+def cmd_check(args: argparse.Namespace) -> int:
+    """`conq check`: the robot tests its own parts and says which passed (F20)."""
+    robot = connect(args)
+    try:
+        try:
+            robot.wait_for_gyro()
+        except PortError:
+            pass  # a gyro that never gets ready is something the check reports
+        result, report = robot.self_check()
+    finally:
+        robot.close()
+    ended = result.result_name if result else "it didn't finish"
+    if result is not None and report is None and result.result == protocol.MODE_CHECKED:
+        ended = "checked, but its report was lost: run it again"
+    parts = report.parts if report else {}
+    data = {"ok": report is not None and report.passed, "result": ended, "parts": parts,
+            "power_percent": {"left": report.left_percent, "right": report.right_percent} if report else None,
+            "only_you_can_see": ["camera servos", "LED"], "link": robot.link_summary()}
+    lines = [f"Self-check: {ended}."]
+    for name, state in parts.items():
+        hint = next((text for key, text in CHECK_HINTS.items() if name.endswith(key)), "")
+        lines.append(f"  {state.upper():<10}  {name}" + (f": {hint}" if state == "failed" else ""))
+    if report:
+        lines.append(f"Power that turned it: left track {report.left_percent}%, right track {report.right_percent}%.")
+        lines.append("Only you can judge the camera (left, right, up, down) and the LED (red, green, blue).")
+    return output(args, data, "\n".join(lines) + link_note(robot))
+
+
 def cmd_calibration(args: argparse.Namespace) -> int:
     robot = connect(args)
     try:
@@ -686,6 +723,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--speed", type=int, default=protocol.MODE_DEFAULT_SPEED,
                    help="the fastest, in percent, 20 to 50 (default 40)")
     p.set_defaults(func=cmd_mode, mode=protocol.MODE_FOLLOW)
+    sub.add_parser("check", parents=[common],
+                   help="the robot tests its own parts; it turns a little each way").set_defaults(func=cmd_check)
     sub.add_parser("calibration", parents=[common],
                    help="the line sensors' stored calibration and their readings now").set_defaults(func=cmd_calibration)
     p = sub.add_parser("ir", parents=[common], help="the IR remote: record its key codes, or listen")

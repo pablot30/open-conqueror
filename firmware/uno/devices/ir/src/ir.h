@@ -81,6 +81,7 @@ enum class Key : uint8_t {
   kOne,  // line tracking
   kTwo,  // obstacle avoidance
   kThree,  // follow
+  kFour,  // self-check
   kCount
 };
 
@@ -105,6 +106,7 @@ enum class RemoteAction : uint8_t {
   kStartLine,  // start line tracking (F6)
   kStartAvoid,  // start obstacle avoidance (F7)
   kStartFollow,  // start follow (F8)
+  kStartCheck,  // start the self-check (F20)
 };
 
 struct RemoteRequest {

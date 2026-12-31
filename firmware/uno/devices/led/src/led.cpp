@@ -69,6 +69,11 @@ Rgb ledColor(LedMode mode, uint32_t nowMs) {
       return yellow(config::kLedMaxLevel / 2U);
     case LedMode::kFollowing:
       return blue(config::kLedMaxLevel / 2U);
+    case LedMode::kChecking: {
+      const uint32_t turn = (nowMs / config::kLedCheckColourMs) % 3U;
+      const uint8_t level = config::kLedMaxLevel / 2U;
+      return (turn == 0U) ? red(level) : ((turn == 1U) ? green(level) : blue(level));
+    }
     case LedMode::kBatteryLow:
       return red(flashOn(nowMs, config::kLedLowFlashPeriodMs) ? config::kLedMaxLevel : 0U);
     case LedMode::kBatteryCritical:
@@ -77,6 +82,17 @@ Rgb ledColor(LedMode mode, uint32_t nowMs) {
     default:
       return violet(0U);
   }
+}
+
+Rgb ledReport(uint8_t failed, uint8_t untested, uint32_t sinceMs) {
+  if ((sinceMs >= config::kLedReportMs) || !flashOn(sinceMs, config::kLedReportPartMs)) {
+    return violet(0U);
+  }
+  const uint8_t bit = static_cast<uint8_t>(1U << (sinceMs / config::kLedReportPartMs));
+  if ((failed & bit) != 0U) {
+    return red(config::kLedMaxLevel);
+  }
+  return ((untested & bit) != 0U) ? yellow(config::kLedMaxLevel / 2U) : green(config::kLedMaxLevel / 2U);
 }
 
 }  // namespace oc

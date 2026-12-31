@@ -196,9 +196,10 @@ void runsWithoutAComputerFromTheRemote() {  // F10
 }
 
 void onlyValidRequests() {  // F7
-  CHECK(oc::modeRequestValid(2, 20) && oc::modeRequestValid(2, 50) && oc::modeRequestValid(3, 40));
+  CHECK(oc::modeRequestValid(2, 20) && oc::modeRequestValid(2, 50) && oc::modeRequestValid(3, 40) &&
+        oc::modeRequestValid(4, 40));
   CHECK(!oc::modeRequestValid(2, 19) && !oc::modeRequestValid(2, 51));
-  CHECK(!oc::modeRequestValid(1, 40) && !oc::modeRequestValid(4, 40));
+  CHECK(!oc::modeRequestValid(1, 40) && !oc::modeRequestValid(5, 40));
 }
 
 }  // namespace

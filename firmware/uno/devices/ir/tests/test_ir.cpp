@@ -203,6 +203,14 @@ void keyThreeStartsFollow() {  // F10, F8
   CHECK(r.onKey(Key::kThree, 200U).action == RemoteAction::kNone);
 }
 
+void keyFourStartsTheSelfCheck() {  // F10, F20
+  IrCode code = {oc::IrKind::kFrame, 0xFF00U, 0x0CU};
+  CHECK(oc::keyFor(code) == Key::kFour);  // as recorded from our remote
+  RemoteDriver r;
+  CHECK(r.onKey(Key::kFour, 100U).action == RemoteAction::kStartCheck);
+  CHECK(r.onKey(Key::kFour, 200U).action == RemoteAction::kNone);
+}
+
 void keyTwoStartsObstacleAvoidance() {  // F10, F7
   IrCode code = {oc::IrKind::kFrame, 0xFF00U, 0x19U};
   CHECK(oc::keyFor(code) == Key::kTwo);  // as recorded from our remote
@@ -335,6 +343,7 @@ void runUnitTests() {
   keyOneStartsLineTrackingOncePerPress();
   keyTwoStartsObstacleAvoidance();
   keyThreeStartsFollow();
+  keyFourStartsTheSelfCheck();
   unknownKeysAndRepeatsWithoutAKeyDoNothing();
   aResentFrameIsTheSamePressButANewOneAfterARelease();
   survivesTheClockWrapping();

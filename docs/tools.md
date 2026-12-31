@@ -27,7 +27,7 @@ Dependabot watches our dependencies on GitHub: the Python packages in `host/pypr
 
 ## Installed
 
-### arduino-cli, its cores and the Servo library
+### arduino-cli and its cores
 
 arduino-cli compiles and flashes both firmwares. Its cores add each board's compiler and upload tools; the AVR core also includes avrdude, which we use for firmware backups. **Needed since:** stage 1, and through stage 2 at least. The `arduino:renesas_uno` core is for the Wi-Fi dongle, an Arduino UNO R4 WiFi ([firmware/dongle](../firmware/dongle/README.md)). The dongle is parked, but its firmware stays in the repo and CI still builds it, so the core stays until our camera firmware joins the home Wi-Fi in stage 3.
 
@@ -37,13 +37,13 @@ arduino-cli compiles and flashes both firmwares. Its cores add each board's comp
 | Update | `brew upgrade arduino-cli` | same as install method | `winget upgrade ArduinoSA.CLI` |
 | Uninstall | `brew uninstall arduino-cli` | same as install method | `winget uninstall ArduinoSA.CLI` |
 
-**Cores and libraries: one copy each, managed by arduino-cli.** The versions we build with are pinned in `scripts/dev.py`: `arduino:avr` 1.8.8, `arduino:renesas_uno` 1.6.0 and the Servo library 1.3.0. On every system:
+**Cores and libraries: one copy each, managed by arduino-cli.** The versions we build with are pinned in `scripts/dev.py`: `arduino:avr` 1.8.8 and `arduino:renesas_uno` 1.6.0. We use no separate libraries; if you set up before the Servo library was dropped (#148), remove it with `arduino-cli lib uninstall Servo`. On every system:
 
 | | Command |
 |---|---|
 | Install or fix the pinned versions | `python scripts/dev.py setup` |
 | Update | change the pin in `scripts/dev.py`, then run `python scripts/dev.py setup` |
-| Uninstall | `arduino-cli core uninstall arduino:avr`, `arduino-cli core uninstall arduino:renesas_uno`, `arduino-cli lib uninstall Servo` |
+| Uninstall | `arduino-cli core uninstall arduino:avr`, `arduino-cli core uninstall arduino:renesas_uno` |
 
 `dev.py build` checks the installed versions and stops if they differ, rather than downloading its own copy. We don't use arduino-cli build profiles (`sketch.yaml` with `platforms:`): they keep a second copy of every core in an `internal` folder, about 1 GB for our two boards.
 
@@ -178,7 +178,7 @@ The page is a single file, `build/replay/<run>.html`, or wherever `--out` says. 
 
 Times are when the computer received each message. In the increment 2 recordings that is within 0.1 s of the robot's own clock. The page shows a gap where there was no valid value for 2.5 s or more, or where the robot marked the value as not valid. The battery's mark comes only once a second since protocol 8, so its gaps can start and end up to a second late.
 
-The page also shows the modes whose firmware still waits for its robot test: obstacle avoidance, follow, the self-check and the no-floor stop (protocols 11 to 14). While such a mode runs, the distance chart shows the last ping beside the median that the mode uses. A ping that stops being valid can show for up to a second longer.
+The page also shows the modes whose firmware still waits for its robot test: obstacle avoidance, follow, the self-check, the scan and the no-floor stop (protocols 11 to 15). A scan is drawn as a map seen from above, which grows as the robot turns. While such a mode runs, the distance chart shows the last ping beside the median that the mode uses. A ping that stops being valid can show for up to a second longer.
 
 **Comparing two runs** shows what a change did. The first run, A, is drawn with solid lines, and the second, B, with dashed ones. Run folders are matched by test name, and the page lists the tests that only one of them has. It lines both up at the first test step they share, or else at the first drive command. You can pick another moment, or move B by hand. Later steps can still drift apart when a test waits for a person, so line up again at the step you care about.
 

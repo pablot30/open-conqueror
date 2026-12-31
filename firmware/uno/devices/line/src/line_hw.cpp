@@ -26,6 +26,14 @@ LineReadings read() {
   return readings;
 }
 
+LineReadings readPulledUp() {
+  const uint8_t pins = _BV(PORTC0) | _BV(PORTC1) | _BV(PORTC2);  // A0 to A2
+  PORTC |= pins;
+  const LineReadings readings = read();
+  PORTC &= static_cast<uint8_t>(~pins);
+  return readings;
+}
+
 bool load(LineCalibration& calibration) {
   uint8_t record[kLineRecordSize];
   for (uint8_t i = 0U; i < kLineRecordSize; ++i) {

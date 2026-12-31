@@ -3,7 +3,7 @@
 namespace oc {
 
 bool modeRequestValid(int16_t mode, int16_t speedPercent) {
-  return ((mode == static_cast<int16_t>(ModeId::kAvoid)) || (mode == static_cast<int16_t>(ModeId::kFollow))) &&
+  return (mode >= static_cast<int16_t>(ModeId::kAvoid)) && (mode <= static_cast<int16_t>(ModeId::kCheck)) &&
          (speedPercent >= static_cast<int16_t>(config::kSelfDriveMinSpeedPercent)) &&
          (speedPercent <= static_cast<int16_t>(config::kSelfDriveMaxSpeedPercent));
 }
@@ -71,10 +71,7 @@ bool SelfDrive::begin(const ModeInput& input, ModeStep& step) {
     step = end(ModeResult::kNoFloor);
     return false;
   }
-  // Without this, asking for zero on both tracks could stand in for the
-  // neutral command that releases a stop (S1, S5).
-  if (cancelled_ || !input.driving) {
-    step = end(ModeResult::kStopped);
+  if (!allowed(input, step)) {
     return false;
   }
   if (input.gyro == SignalStatus::kValid) {
@@ -85,6 +82,20 @@ bool SelfDrive::begin(const ModeInput& input, ModeStep& step) {
     step = end(ModeResult::kNoGyro);
     return false;
   }
+  return advance(input, step);
+}
+
+bool SelfDrive::allowed(const ModeInput& input, ModeStep& step) {
+  // Without this, asking for zero on both tracks could stand in for the
+  // neutral command that releases a stop (S1, S5).
+  if (cancelled_ || !input.driving) {
+    step = end(ModeResult::kStopped);
+    return false;
+  }
+  return true;
+}
+
+bool SelfDrive::advance(const ModeInput& input, ModeStep& step) {
   if (local_) {
     commandMs_ = input.nowMs;  // no computer to go quiet
   }

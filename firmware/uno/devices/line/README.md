@@ -6,8 +6,8 @@ The three line sensors (left A2, middle A1, right A0). Reads them, gives each it
 
 | | |
 |---|---|
-| **Requirements** | F6 (follow a dark line), T5 (a calibration for each sensor, stored on the robot), S8 (the floor check) |
-| **Interface** | `LineSweep::add()` collects each sensor's lowest and highest reading; `lineCalibrationValid()`; `locateLine()` returns a `LinePosition`; `FloorWatch::update()` says when the floor is gone; `line_hw::read()`, `load()`, `store()`, and `update()` once a frame |
+| **Requirements** | F6 (follow a dark line), T5 (a calibration for each sensor, stored on the robot), S8 (the floor check), F20 (the self-check's reading) |
+| **Interface** | `LineSweep::add()` collects each sensor's lowest and highest reading; `lineCalibrationValid()`; `locateLine()` returns a `LinePosition`; `FloorWatch::update()` says when the floor is gone; `line_hw::read()`, `readPulledUp()` for the self-check, `load()`, `store()`, and `update()` once a frame |
 | **Unit tests** | `tests/test_line.cpp`. Files ending in `_hw.cpp` use the hardware and only build for the board |
 | **Monitors** | None yet. A sensor without at least 150 counts between floor and line fails the calibration |
 
