@@ -20,8 +20,9 @@ namespace config {
 // All proposed: tested only on the simulated robot in the unit tests.
 // Standing still, the gyro may drift this much after its calibration.
 const int16_t kCheckStillCdps = 300;       // 3 degrees a second
-// With the pull-up on, an unconnected line sensor reads at least this.
-// Connected ones read 1008 at most without it (measured, nothing underneath).
+// With the pull-up on, an unconnected line sensor reads at least this. So does
+// a connected one high in the air: 1016 to 1018 even without it. But without
+// it, unconnected ones read low, 184 to 191 (both measured on 2026-12-31).
 const uint16_t kCheckOpenRaw = 1015U;
 // The camera takes this long for each of its positions, at the usual speed.
 const uint8_t kCheckCameraFrames = 80U;
@@ -99,7 +100,6 @@ class SelfCheck : public SelfDrive {
   int16_t rateMin_ = 0;
   int16_t rateMax_ = 0;
   uint16_t lineMin_[kLineSensorCount] = {0U, 0U, 0U};
-  uint16_t pulledUpMin_[kLineSensorCount] = {0U, 0U, 0U};
   uint16_t startHeading_ = 0U;
 };
 

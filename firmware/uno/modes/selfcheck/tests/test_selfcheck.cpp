@@ -199,15 +199,14 @@ void anUnpluggedLineSensorFails() {  // F20
   robot.start();
   robot.run();
   CHECK(robot.reports(oc::kPartLineRight, 0U));
-  Robot all;  // the whole board, which may read as no floor
-  all.noFloor = true;
+  Robot all;  // the whole board reads like a light floor, as on our robot
   for (int i = 0; i < 3; ++i) {
-    all.line[i] = 1000U;
+    all.line[i] = static_cast<uint16_t>(184U + (3U * static_cast<unsigned>(i)));
     all.pulledUp[i] = 1023U;
   }
   all.start();
   all.run();
-  CHECK(all.reports(kLines, kTracks) && !all.moved);
+  CHECK(all.reports(kLines, 0U));
 }
 
 void aLineSensorThatNeverSeesTheFloorFails() {  // F20
@@ -231,12 +230,29 @@ void liftedItChecksTheRestWithoutDriving() {  // F20, S8
   Robot robot;
   robot.noFloor = true;
   for (int i = 0; i < 3; ++i) {
-    robot.line[i] = 1000U;
-    robot.pulledUp[i] = 1004U;
+    robot.line[i] = 1017U;  // 30 cm up, measured on 2026-12-31
+    robot.pulledUp[i] = 1020U;
   }
   robot.start();
   robot.run();
   CHECK(robot.reports(0U, kLines | kTracks) && !robot.moved);
+}
+
+void putDownHalfwayItsLineSensorsPass() {  // F20
+  Robot robot;
+  robot.noFloor = true;
+  for (int i = 0; i < 3; ++i) {
+    robot.line[i] = 1017U;
+    robot.pulledUp[i] = 1020U;
+  }
+  robot.start();
+  CHECK(robot.runTo(CheckPhase::kCamera));
+  robot.noFloor = false;
+  for (uint16_t& value : robot.line) {
+    value = 420U;
+  }
+  robot.run();
+  CHECK(robot.reports(0U, 0U));
 }
 
 void losingTheFloorWhileTurningStopsIt() {  // S8
@@ -343,6 +359,7 @@ void runUnitTests() {
   aLineSensorThatNeverSeesTheFloorFails();
   standingOnALineIsFine();
   liftedItChecksTheRestWithoutDriving();
+  putDownHalfwayItsLineSensorsPass();
   losingTheFloorWhileTurningStopsIt();
   aTrackThatDoesNotTurnTheRobotFails();
   aTrackThatTurnsTheWrongWayFails();
