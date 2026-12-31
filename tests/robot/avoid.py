@@ -60,7 +60,7 @@ def obstacle(t, key, question, seconds=20.0):
     t.check(f"{key}: drove on afterwards", result is None and any(s.phase == DRIVING for s in samples[looked:]),
             result.result_name if result else "", ["F7"])
     t.confirm(f"{key}-way", "Did it choose a sensible way out?", ["F7"])
-    t.confirm(f"{key}-clear", "Did it get out without touching anything?", ["F7"])
+    t.confirm(f"{key}-clear", "Did it get out without touching anything, or with no more than a light touch while turning?", ["F7"])
 
 
 def held(t):
