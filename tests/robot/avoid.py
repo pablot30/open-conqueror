@@ -112,8 +112,8 @@ def run(t):
         obstacle(t, "boxagain", "")
     obstacle(t, "corner", "Corner: two boards at a right angle, robot 60 cm from one of them and beside the other. Ready?")
     obstacle(t, "deadend", "Dead end: three boards around the robot, about 50 cm wide, open behind it. Ready?")
-    if wanted(t, "slanted", "Slanted board, about 45 degrees to the robot's path, 80 cm away: it may not see it, so "
-                            "keep a hand ready. Ready?", ["F7"]):
+    if wanted(t, "slanted", "Slanted board: standing upright, not leaning, and turned about 45 degrees to the robot's "
+                            "path, 80 cm away. It may not see it, so keep a hand ready. Ready?", ["F7"]):
         go(t, "slanted", 10.0)
     if wanted(t, "cushion", "Cushion 80 cm away: it may not see it, so keep a hand ready. Ready?", ["F7"]):
         go(t, "cushion", 10.0)
