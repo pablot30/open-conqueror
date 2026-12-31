@@ -17,6 +17,27 @@ uint16_t echoWidthToMm(uint32_t widthUs) {
   return static_cast<uint16_t>(mm);
 }
 
+void MedianOfThree::add(uint16_t mm) {
+  last_[2] = last_[1];
+  last_[1] = last_[0];
+  last_[0] = mm;
+  if (count_ < 3U) {
+    ++count_;
+  }
+}
+
+uint16_t MedianOfThree::value() const {
+  if (!ready()) {
+    return 0U;
+  }
+  const uint16_t low = (last_[0] < last_[1]) ? last_[0] : last_[1];
+  const uint16_t high = (last_[0] < last_[1]) ? last_[1] : last_[0];
+  if (last_[2] < low) {
+    return low;
+  }
+  return (last_[2] > high) ? high : last_[2];
+}
+
 PingStep Ranger::update(uint32_t nowMs, bool echoComplete, uint32_t echoWidthUs) {
   PingStep step = {false, false, false};
 

@@ -160,6 +160,16 @@ void writesExtremeNumbers() {
   CHECK(std::strcmp(message.data(), "{X,2147483647,-2147483648}") == 0);
 }
 
+void parsesModes() {  // F7
+  const Command mode = oc::parseMessage("A,200,2,40");
+  CHECK(mode.type == CommandType::kMode && mode.lineId == 200U && mode.mode == oc::ModeId::kAvoid);
+  CHECK(mode.lineSpeed == 40U);
+  const char* const bad[] = {"A", "A,1", "A,1,2", "A,0,2,40", "A,256,2,40", "A,1,1,40", "A,1,2,60", "A,1,2,40,1"};
+  for (const char* body : bad) {
+    CHECK(oc::parseMessage(body).type == CommandType::kInvalid);
+  }
+}
+
 void parsesLineTracking() {  // F6
   const oc::Command line = oc::parseMessage("L,200,35");
   CHECK(line.type == CommandType::kLine && line.lineId == 200U && line.lineSpeed == 35U);
@@ -196,6 +206,7 @@ void runUnitTests() {
   writesTelemetry();
   writesExtremeNumbers();
   parsesLineTracking();
+  parsesModes();
   refusesOverflow();
   runCommandExamples();
 }

@@ -47,7 +47,7 @@ Each requirement is in exactly one row. `python scripts/dev.py trace --increment
 |---|---|---|---|
 | F5 | **Standby:** motors stopped, LED breathing violet | 2 | Watch it on the robot |
 | F6 | **Line tracking:** calibrates itself by turning over the line, then follows a dark line, LED green. If it loses the line, it searches by turning a set angle each way, then stops | 2 | Run a taped loop on a light floor, and on a second floor without changing any setting |
-| F7 | **Obstacle avoidance:** drives forward until something is within 20 cm. Then it looks left and right by turning a measured angle, turns towards the clearer side and carries on, LED yellow | 2 | Run it on open floor with a box in its path, and in a corner |
+| F7 | **Obstacle avoidance:** drives forward until something is within 20 cm. Then it looks left and right by turning a measured angle, turns towards the clearer side and carries on, LED yellow. A light touch while it turns in a tight corner is accepted | 2 | Run it on open floor with a box in its path, in a corner and in a dead end |
 | F8 | **Follow:** keeps a set distance from an object ahead, slowing smoothly as it gets close. With nothing ahead, it searches by turning 90° left, then 90° right, then stops, LED blue | 2 | Lead it with a box, then take the box away |
 
 ### Control

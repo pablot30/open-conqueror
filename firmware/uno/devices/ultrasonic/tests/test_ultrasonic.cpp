@@ -153,9 +153,28 @@ void statusFollowsEchoes() {  // A5 example, with the diagnostics service
   CHECK(sim.distance.status == oc::SignalStatus::kValid);
 }
 
+void theMedianIgnoresOneFalseReading() {  // F7, F8
+  oc::MedianOfThree median;
+  median.add(2155U);
+  median.add(573U);
+  CHECK(!median.ready() && median.value() == 0U);
+  median.add(2062U);  // three readings from a floor log of 2026-11-20
+  CHECK(median.ready() && median.value() == 2062U);
+  const uint16_t orders[][3] = {{1U, 2U, 3U}, {1U, 3U, 2U}, {2U, 1U, 3U}, {2U, 3U, 1U}, {3U, 1U, 2U}, {3U, 2U, 1U}, {2U, 2U, 9U}};
+  for (const auto& order : orders) {
+    for (uint16_t mm : order) {
+      median.add(mm);
+    }
+    CHECK(median.value() == 2U);
+  }
+  median.reset();
+  CHECK(!median.ready());
+}
+
 }  // namespace
 
 void runUnitTests() {
+  theMedianIgnoresOneFalseReading();
   convertsRuler();
   limitsTheRange();
   pingsOnTheFirstCallAndThenEverySixtyMs();

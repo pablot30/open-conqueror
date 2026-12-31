@@ -50,6 +50,7 @@ Command make(CommandType type) {
   command.move = {0U, MoveKind::kTurn, 0, 0};
   command.lineId = 0U;
   command.lineSpeed = 0U;
+  command.mode = ModeId::kAvoid;
   return command;
 }
 
@@ -133,6 +134,23 @@ Command parseLine(const char* text) {
   return command;
 }
 
+Command parseMode(const char* text) {
+  // text points just after "A"; the fields are id, mode and speed
+  int16_t id = 0;
+  int16_t mode = 0;
+  int16_t speed = 0;
+  if ((*text != ',') || !readInt(++text, id) || (*text != ',') || !readInt(++text, mode) ||
+      (*text != ',') || !readInt(++text, speed) || (*text != '\0') || (id < 1) || (id > 255) ||
+      !modeRequestValid(mode, speed)) {
+    return make(CommandType::kInvalid);
+  }
+  Command command = make(CommandType::kMode);
+  command.lineId = static_cast<uint8_t>(id);
+  command.lineSpeed = static_cast<uint8_t>(speed);
+  command.mode = static_cast<ModeId>(mode);
+  return command;
+}
+
 }  // namespace
 
 Command parseMessage(const char* body) {
@@ -147,6 +165,9 @@ Command parseMessage(const char* body) {
   }
   if (body[0] == 'L') {
     return parseLine(body + 1);
+  }
+  if (body[0] == 'A') {
+    return parseMode(body + 1);
   }
   if (equals(body, "C")) {
     return make(CommandType::kCalibration);

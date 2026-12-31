@@ -195,6 +195,15 @@ void unknownKeysAndRepeatsWithoutAKeyDoNothing() {
   CHECK(!r.holding());
 }
 
+void keyTwoStartsObstacleAvoidance() {  // F10, F7
+  IrCode code = {oc::IrKind::kFrame, 0xFF00U, 0x19U};
+  CHECK(oc::keyFor(code) == Key::kTwo);  // as recorded from our remote
+  RemoteDriver r;
+  CHECK(r.onKey(Key::kOne, 100U).action == RemoteAction::kStartLine);
+  CHECK(r.onKey(Key::kTwo, 200U).action == RemoteAction::kStartAvoid);  // another key is a new press
+  CHECK(r.onKey(Key::kTwo, 300U).action == RemoteAction::kNone);
+}
+
 void aResentFrameIsTheSamePressButANewOneAfterARelease() {
   RemoteDriver r;
   CHECK(r.onKey(Key::kUp, 0U).newPress);
@@ -316,6 +325,7 @@ void runUnitTests() {
   eachArrowHasItsDirection();
   okStopsAndRepeatsCannotRestart();
   keyOneStartsLineTrackingOncePerPress();
+  keyTwoStartsObstacleAvoidance();
   unknownKeysAndRepeatsWithoutAKeyDoNothing();
   aResentFrameIsTheSamePressButANewOneAfterARelease();
   survivesTheClockWrapping();

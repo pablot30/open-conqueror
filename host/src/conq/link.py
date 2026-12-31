@@ -20,8 +20,8 @@ from pathlib import Path
 from typing import IO, Any, Callable
 
 from . import network, protocol
-from .protocol import (Health, IrCode, LineCalibration, LineResult, LineSample, LinkStatus, MoveResult, Sensors,
-                       Telemetry)
+from .protocol import (Health, IrCode, LineCalibration, LineResult, LineSample, LinkStatus, ModeResult, ModeSample,
+                       MoveResult, Sensors, Telemetry)
 
 BOOT_SECONDS = 2.0  # opening the robot's USB port restarts the UNO through the USB chip's DTR line
 DONGLE_READY_S = 30.0  # the dongle may still be finding and joining the robot's network
@@ -247,6 +247,16 @@ class Robot:
                   for m in self.received(since, "F")]
         return [(t, result) for t, result in parsed if result is not None]
 
+    def mode_samples(self, since: float = 0.0) -> list[tuple[float, ModeSample]]:
+        parsed = [(m.t, protocol.parse_mode_sample(protocol.parse_message(m.body)[1]))
+                  for m in self.received(since, "A")]
+        return [(t, sample) for t, sample in parsed if sample is not None]
+
+    def mode_results(self, since: float = 0.0) -> list[tuple[float, ModeResult]]:
+        parsed = [(m.t, protocol.parse_mode_result(protocol.parse_message(m.body)[1]))
+                  for m in self.received(since, "Z")]
+        return [(t, result) for t, result in parsed if result is not None]
+
     def latest(self) -> Telemetry | None:
         samples = self.telemetry()
         return samples[-1][1] if samples else None
@@ -377,19 +387,30 @@ class Robot:
         """Runs line tracking (F6) for this long, resending every 100 ms to keep
         it alive (S3), then stops it, or just goes quiet if stop is False.
         Returns the robot's result if it ended by itself, or None if it ran for the whole time."""
-        line_id = self.next_move_id()
-        message = protocol.line_message(line_id, speed)
+        run_id = self.next_move_id()
+
+        def finished(since: float) -> LineResult | None:
+            return next((r for _, r in self.line_results(since) if r.line_id == run_id), None)
+
+        return self._keep_running(protocol.line_message(run_id, speed), finished, seconds, stop)
+
+    def run_mode(self, mode: int, speed: int, seconds: float, stop: bool = True) -> ModeResult | None:
+        """The same for a mode that drives by distance (F7)."""
+        run_id = self.next_move_id()
+
+        def finished(since: float) -> ModeResult | None:
+            return next((r for _, r in self.mode_results(since) if r.run_id == run_id), None)
+
+        return self._keep_running(protocol.mode_message(run_id, mode, speed), finished, seconds, stop)
+
+    def _keep_running(self, message: bytes, finished: Callable[[float], Any], seconds: float, stop: bool) -> Any:
         since = self.now()
-
-        def finished() -> LineResult | None:
-            return next((r for _, r in self.line_results(since) if r.line_id == line_id), None)
-
         try:
             self.send(protocol.NEUTRAL)
             end = time.monotonic() + seconds
             while time.monotonic() < end:
                 self.send(message)
-                result = self.wait_for(finished, RESEND_PERIOD_S, poll=0.01)
+                result = self.wait_for(lambda: finished(since), RESEND_PERIOD_S, poll=0.01)
                 if result is not None:
                     return result
             return None
