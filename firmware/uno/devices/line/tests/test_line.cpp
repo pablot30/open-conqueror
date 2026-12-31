@@ -98,13 +98,21 @@ bool goneAfter(oc::FloorWatch& watch, uint16_t left, uint16_t middle, uint16_t r
 void noFloorTakesAllThreeSensorsForAMoment() {  // S8
   const LineCalibration mat = {{45U, 44U, 41U}, {803U, 805U, 773U}};  // stored on our robot, 2026-12-29
   oc::FloorWatch watch;
-  CHECK(!goneAfter(watch, 960U, 970U, 956U, 4, mat));   // 0.04 s
-  CHECK(goneAfter(watch, 960U, 970U, 956U, 1, mat));    // 0.05 s
+  CHECK(!goneAfter(watch, 960U, 970U, 956U, 2, mat));   // 0.02 s
+  CHECK(goneAfter(watch, 960U, 970U, 956U, 1, mat));    // 0.03 s
   CHECK(!goneAfter(watch, 960U, 970U, 470U, 1, mat));   // one sees floor again: at once
-  CHECK(!goneAfter(watch, 960U, 970U, 956U, 4, mat));   // and the count starts over
+  CHECK(!goneAfter(watch, 960U, 970U, 956U, 2, mat));   // and the count starts over
   CHECK(!goneAfter(watch, 960U, 970U, 470U, 200, mat)); // over the edge with one side only
   CHECK(!goneAfter(watch, 470U, 470U, 370U, 200, mat)); // our table, much darker than the mat
-  CHECK(goneAfter(watch, 803U, 805U, 773U, 5, mat));    // a wide black line stops it too
+  CHECK(goneAfter(watch, 803U, 805U, 773U, 3, mat));    // a wide black line stops it too
+}
+
+void noFloorSeesASmallLift() {  // S8
+  // Read on our robot on 2026-12-31, 2 to 4 cm above a light table. The first
+  // two were below the old limits, about 752, which come from a line near 830.
+  const LineCalibration mat = {{45U, 44U, 41U}, {831U, 831U, 782U}};
+  oc::FloorWatch watch;
+  CHECK(goneAfter(watch, 706U, 688U, 771U, 3, mat));
 }
 
 void noFloorWorksWithOddCalibrations() {  // S8, T5
@@ -115,7 +123,7 @@ void noFloorWorksWithOddCalibrations() {  // S8, T5
   for (const LineCalibration& calibration : all) {
     oc::FloorWatch watch;
     CHECK(!goneAfter(watch, 600U, 600U, 600U, 50, calibration));
-    CHECK(goneAfter(watch, 956U, 956U, 956U, 5, calibration));
+    CHECK(goneAfter(watch, 956U, 956U, 956U, 3, calibration));
   }
 }
 
@@ -123,6 +131,7 @@ void noFloorWorksWithOddCalibrations() {  // S8, T5
 
 void runUnitTests() {
   noFloorTakesAllThreeSensorsForAMoment();
+  noFloorSeesASmallLift();
   noFloorWorksWithOddCalibrations();
   eachSensorHasItsOwnCalibration();
   aSensorWithoutContrastIsRefused();
