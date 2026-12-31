@@ -59,7 +59,8 @@ def obstacle(t, key, question, seconds=20.0):
     t.check(f"{key}: looked both ways", {LOOK_LEFT, LOOK_RIGHT} <= phases, "", ["F7"])
     t.check(f"{key}: drove on afterwards", result is None and any(s.phase == DRIVING for s in samples[looked:]),
             result.result_name if result else "", ["F7"])
-    t.confirm(f"{key}-clear", "Did it choose a sensible way out, without touching anything?", ["F7"])
+    t.confirm(f"{key}-way", "Did it choose a sensible way out?", ["F7"])
+    t.confirm(f"{key}-clear", "Did it get out without touching anything?", ["F7"])
 
 
 def held(t):
@@ -112,8 +113,8 @@ def run(t):
         obstacle(t, "boxagain", "")
     obstacle(t, "corner", "Corner: two boards at a right angle, robot 60 cm from one of them and beside the other. Ready?")
     obstacle(t, "deadend", "Dead end: three boards around the robot, about 50 cm wide, open behind it. Ready?")
-    if wanted(t, "slanted", "Slanted board: standing upright, not leaning, and turned about 45 degrees to the robot's "
-                            "path, 80 cm away. It may not see it, so keep a hand ready. Ready?", ["F7"]):
+    if wanted(t, "slanted", "Angled board: standing upright, not leaning, and turned about 45 degrees to the "
+                            "robot's path, 80 cm away. It may not see it, so keep a hand ready. Ready?", ["F7"]):
         go(t, "slanted", 10.0)
     if wanted(t, "cushion", "Cushion 80 cm away: it may not see it, so keep a hand ready. Ready?", ["F7"]):
         go(t, "cushion", 10.0)
