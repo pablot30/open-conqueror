@@ -11,13 +11,13 @@ BRIEF = """Two parts, about 2 minutes.
 1. Lifted: hold the robot in the air, away from everything. The tracks turn
    backward for 1 second, and must not turn forward or on the spot.
 2. Edge: put it on the table about 30 cm from the edge, facing it squarely.
-   It drives forward at 30%, then at 50%, for up to 4 seconds each, and must
+   It drives forward at 30%, then at 40% and at 50%, for up to 4 seconds each, and must
    stop by itself at the edge. Keep a hand ready in front of it.
 
 Skip part 2 with --answer edge=no."""
 
 NO_FLOOR = 0x08
-EDGE_SPEEDS = (30, 50)
+EDGE_SPEEDS = (30, 40, 50)
 EDGE_S = 4.0
 
 
